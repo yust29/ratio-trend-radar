@@ -2,7 +2,8 @@
 // GitHub Pages static collector:
 //   1) fetch an UNFILTERED Top-N candidate pool (default 200) from CSQAQ exchange_detail;
 //   2) fetch/cached four raw history series per pool item (Steam buy/sell, BUFF sell, YYYP sell);
-//   3) precompute default forecasts, export raw pool + histories for browser-side recomputation.
+//   3) precompute EVERY filter variant at fetch time (exitMode × buyPlatform);
+//   4) export precomputed variants + raw histories; the browser only filters/selects them.
 // No SQLite is used here; Actions caches cache/history.json by calendar day.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { createCsqaqClient, CsqaqApiError } from './csqaq-api.mjs';
 import { normalizeSettings } from './config.mjs';
 import { quoteFromApi, selectPoolItems, analyzeStaticSelection, emptySeries } from './static-core.mjs';
-import { writeStaticPoolSite } from './static-export.mjs';
+import { writeStaticVariantsSite } from './static-export.mjs';
 import { FEE_RATE, CSQAQ_STEAM_NET_FACTOR, MODEL_META } from './forecast.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -24,13 +25,17 @@ const log = (...a) => console.log(...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function readConfig() {
-  // Static edition defaults: show and analyse the entire 200-item candidate pool.
-  // All page filters and model settings remain adjustable in the browser.
+  // Static edition: predictions are computed ONLY here at fetch time.
+  // Fixed model defaults: cooldown 7 days, tolerance ±1%, TopN 200, no extra page filter.
   return normalizeSettings({
-    cooldownDays: 7, tolerancePct: 1, topN: 200, buyPlatform: 'auto',
-    exitMode: 'sell', turnoverMin: 0, minPrice: 0, maxPrice: 1000000, keyword: '', autoSyncMinutes: 0,
+    cooldownDays: 7, tolerancePct: 1, topN: 200, buyPlatform: 'auto', exitMode: 'sell',
+    turnoverMin: 0, minPrice: 0, maxPrice: 1000000, keyword: '', autoSyncMinutes: 0,
   });
 }
+
+const STATIC_VARIANT_MODES = ['sell', 'buy'];
+const STATIC_VARIANT_PLATFORMS = ['auto', 'BUFF', 'YYYP'];
+const DEFAULT_VARIANT_KEY = 'sell-auto';
 
 function loadCache() {
   try {
@@ -144,60 +149,84 @@ async function main() {
   const { quotes, sortBy, rankedBy } = await fetchPool(api);
   log(`已获取候选池 ${quotes.length} / ${POOL_SIZE} 只（排序：${rankedBy === 'steam_buy' ? 'Steam 丢求购' : 'Steam 挂底价'}）。`);
 
-  // Select the default display set BEFORE fetching histories so a bad default filter
-  // configuration fails in seconds instead of after hundreds of chart requests.
-  const selected = selectPoolItems(quotes, config);
-  if (!selected.length) throw new Error('默认参数下候选池里没有可用标的，请检查候选池数据。');
-  log(`默认参数下选中 ${selected.length} / ${quotes.length} 只，开始拉取/缓存候选池历史…`);
+  // Fail fast if the fetched pool cannot produce any analyzable item.
+  const baseConfig = readConfig();
+  if (!selectPoolItems(quotes, baseConfig).length) throw new Error('候选池里没有可用标的，请检查候选池数据。');
+  log(`候选池可用 ${quotes.length} 只，开始拉取/缓存候选池历史…`);
 
   const cache = loadCache();
   const hist = await fetchHistories(api, quotes, cache, startedMs);
   saveCache(cache, new Set(quotes.map((q) => q.itemId)));
 
   const poolItems = quotes;
-  log(`历史就绪，开始预计算默认预测（${selected.length} / ${poolItems.length} 只）…`);
-  const result = analyzeStaticSelection(selected, hist.byItem, config, startedMs);
+  const poolGeneratedAt = new Date(startedMs).toISOString();
+  const only = process.env.STATIC_VARIANT_KEYS ? new Set(process.env.STATIC_VARIANT_KEYS.split(',').map((s) => s.trim()).filter(Boolean)) : null;
+  const variants = {};
+  let defaultVariant = null;
+  log('历史就绪，开始预计算全部筛选变体（Steam出手方案 × 买入平台）…');
+  for (const exitMode of STATIC_VARIANT_MODES) {
+    for (const buyPlatform of STATIC_VARIANT_PLATFORMS) {
+      const key = `${exitMode}-${buyPlatform}`;
+      if (only && !only.has(key)) continue;
+      const variantConfig = normalizeSettings({ ...readConfig(), exitMode, buyPlatform });
+      const selected = selectPoolItems(poolItems, variantConfig);
+      const t0 = Date.now();
+      const result = analyzeStaticSelection(selected, hist.byItem, variantConfig, startedMs, { includeDetails: false });
+      const items = result.items;
+      const variant = {
+        key, exitMode, buyPlatform, cooldownDays: variantConfig.cooldownDays, tolerancePct: variantConfig.tolerancePct,
+        generatedAt: new Date().toISOString(), poolGeneratedAt, summary: result.summary, counts: result.counts,
+        available: items.filter((it) => it.forecast?.available).length, items,
+      };
+      variants[key] = variant;
+      if (key === DEFAULT_VARIANT_KEY) defaultVariant = variant;
+      log(`  · 变体 ${key}：${items.length} 只，${((Date.now() - t0) / 1000).toFixed(1)}s`);
+    }
+  }
+  if (!defaultVariant) throw new Error('缺少默认预测变体 sell-auto，请检查 STATIC_VARIANT_KEYS。');
 
   const finishedAt = new Date().toISOString();
-  const poolGeneratedAt = new Date(startedMs).toISOString();
+  const defaultConfig = normalizeSettings({ ...baseConfig, exitMode: 'sell', buyPlatform: 'auto' });
+  const defaultResult = defaultVariant;
   const activeRun = {
-    id: 1, startedAt: poolGeneratedAt, finishedAt, status: 'success', config: result.config,
+    id: 1, startedAt: poolGeneratedAt, finishedAt, status: 'success', config: defaultConfig,
     stats: {
-      ...result.summary,
-      itemsRequested: config.topN, itemsReturned: poolItems.length, itemsAnalysed: selected.length,
-      itemsAvailable: result.items.filter((it) => it.forecast?.available).length, skippedInvalid: 0,
+      ...defaultResult.summary,
+      itemsRequested: defaultConfig.topN, itemsReturned: poolItems.length, itemsAnalysed: defaultResult.items.length,
+      itemsAvailable: defaultResult.available, skippedInvalid: 0,
       chartsOk: hist.chartsOk, chartsTotal: hist.chartsTotal, cacheHits: hist.cacheHits,
       historySeriesTotal: poolItems.length * 4, listRequests: Math.ceil(quotes.length / 50) || 1,
       apiRequests: api.requestCount, rateLimitRetries: api.rateLimitRetries, dataSource: 'api.csqaq.com',
-      feeRate: FEE_RATE, steamNetFactor: CSQAQ_STEAM_NET_FACTOR, counts: result.counts,
+      feeRate: FEE_RATE, steamNetFactor: CSQAQ_STEAM_NET_FACTOR, counts: defaultResult.counts,
       durationMs: Date.now() - startedMs, poolSize: poolItems.length, poolRankedBy: rankedBy, staticPool: true,
     },
   };
-  for (const d of Object.values(result.details)) d.run = activeRun;
   const generatedAt = new Date().toISOString();
   const status = {
     app: 'csqaq-radar', static: true, generatedAt, poolGeneratedAt,
     api: { configured: true }, activeRun, lastAttempt: null,
-    savedConfig: result.config, configMatchesActive: true, estimateRequests: 0,
+    savedConfig: defaultConfig, configMatchesActive: true, estimateRequests: 0,
     sync: { running: false, stage: 'idle', percent: 100, message: '静态候选池快照 · 由 GitHub Actions 更新' },
     scheduler: { minutes: 0, nextAt: null, running: false },
-    counts: { items: result.items.length, runs: 1 }, model: MODEL_META,
+    counts: { items: defaultResult.items.length, runs: 1 }, model: MODEL_META,
     poolSize: poolItems.length, poolSortBy: sortBy, poolRankedBy: rankedBy,
+    defaultVariant: DEFAULT_VARIANT_KEY, variantKeys: Object.keys(variants),
   };
   const itemsPayload = {
-    static: true, generatedAt, poolGeneratedAt, activeRun, savedConfig: result.config, items: result.items, runs: [activeRun],
+    static: true, generatedAt, poolGeneratedAt, activeRun, savedConfig: defaultConfig, items: defaultResult.items, runs: [activeRun],
     configMatchesActive: true, now: generatedAt, poolSize: poolItems.length, poolRankedBy: rankedBy,
+    defaultVariant: DEFAULT_VARIANT_KEY, variantKeys: Object.keys(variants),
   };
   const poolPayload = { generatedAt: poolGeneratedAt, sortBy, rankedBy, poolSize: poolItems.length, items: poolItems };
   const historiesOut = {};
   for (const [id, h] of hist.byItem) historiesOut[id] = h;
 
-  const r = writeStaticPoolSite({ outDir: OUT_DIR, status, itemsPayload, details: result.details, pool: poolPayload, histories: historiesOut });
+  const r = writeStaticVariantsSite({ outDir: OUT_DIR, status, itemsPayload, pool: poolPayload, histories: historiesOut, variants, defaultVariant: DEFAULT_VARIANT_KEY });
   const totalBytes = (() => { const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).reduce((s, e) => s + (e.isDirectory() ? walk(path.join(d, e.name)) : fs.statSync(path.join(d, e.name)).size), 0); return walk(r.outDir); })();
   log(`静态站点已导出：${r.outDir}`);
-  log(`候选池 ${quotes.length} 只 · 默认显示 ${result.items.length} 只 · 详情 ${r.details} 份 · 历史 ${r.histories} 份 · 约 ${(totalBytes / 1024 / 1024).toFixed(2)} MB`);
+  log(`候选池 ${quotes.length} 只 · 预测变体 ${r.variants} 个（默认显示 ${r.items} 只）· 历史 ${r.histories} 份 · 约 ${(totalBytes / 1024 / 1024).toFixed(2)} MB`);
   log(`API 请求 ${api.requestCount} 次（榜单 ${Math.ceil(quotes.length / 50) || 1} + 历史本次 ${hist.chartsTotal}）；耗时 ${(Date.now() - startedMs) / 1000}s`);
-  log(`回测：${result.summary.backtest?.nPairs ?? 0} 对，Brier ${result.summary.backtest ? result.summary.backtest.brier.toFixed(4) : '—'}，技能分 ${result.summary.backtest ? (result.summary.backtest.brierSkill * 100).toFixed(2) : '—'}%`);
+  log(`默认变体回测：${defaultResult.summary.backtest?.nPairs ?? 0} 对，Brier ${defaultResult.summary.backtest ? defaultResult.summary.backtest.brier.toFixed(4) : '—'}，技能分 ${defaultResult.summary.backtest ? (defaultResult.summary.backtest.brierSkill * 100).toFixed(2) : '—'}%`);
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

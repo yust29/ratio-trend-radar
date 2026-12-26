@@ -185,6 +185,9 @@ html[data-theme="light"] .brand-mark { background: linear-gradient(145deg, #1c2d
 .static-banner-inner a:hover { text-decoration: underline; }
 body.static-mode #syncBtn { display: none !important; }
 body.static-mode .auto-sync-row { display: none !important; }
+body.static-mode .static-hide-model { display: none !important; }
+body.static-mode .form-row.three { grid-template-columns: 1fr; }
+body.static-mode .form-note, body.static-mode #requestEstimate, body.static-mode .form-help-warm { display: none !important; }
 
 /* ---------- hero ---------- */
 .hero { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.55fr); gap: 36px; align-items: center; padding: 46px 0 26px; }

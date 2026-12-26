@@ -84,8 +84,7 @@
     pollTimer: null, sawRunning: false, toastTimer: null,
     settingsSaving: false,
     staticInitialized: false, staticConfig: null, staticPoolSize: null, staticPoolGeneratedAt: null,
-    staticBaseRun: null, staticDetails: new Map(), staticBusy: false,
-    staticWorker: null, staticWorkerUrl: null, staticWorkerPending: null,
+    staticBaseRun: null, staticBusy: false, staticVariantCache: new Map(), staticHistoryCache: new Map(),
   };
 
   function loadWatch() {
@@ -107,11 +106,66 @@
   }
   function loadStaticSavedConfig() {
     if (!STATIC_MODE) return null;
-    try { const c = JSON.parse(localStorage.getItem('radar-static-config-v3') || 'null'); return c && typeof c === 'object' ? c : null; } catch { return null; }
+    try { const c = JSON.parse(localStorage.getItem('radar-static-config-v4') || 'null'); return c && typeof c === 'object' ? c : null; } catch { return null; }
   }
   function saveStaticSavedConfig(config) {
     if (!STATIC_MODE) return;
-    try { localStorage.setItem('radar-static-config-v3', JSON.stringify(config)); } catch { /* ignore */ }
+    try { localStorage.setItem('radar-static-config-v4', JSON.stringify(config)); } catch { /* ignore */ }
+  }
+
+  // Static edition: build the detail drawer payload from precomputed item + raw history.
+  // This is pure view assembly (alignment/ratio for charts), NOT model computation.
+  async function getStaticRawHistory(id) {
+    id = Number(id);
+    if (state.staticHistoryCache.has(id)) return state.staticHistoryCache.get(id);
+    const res = await fetch(new URL(`data/history/${id}.json`, document.baseURI).href, { cache: 'force-cache' });
+    if (!res.ok) throw new Error(`历史数据加载失败（HTTP ${res.status}）`);
+    const json = await res.json();
+    const raw = json.histories || {};
+    state.staticHistoryCache.set(id, raw);
+    return raw;
+  }
+  function cleanStaticSeries(series) {
+    if (!series || !Array.isArray(series.timestamps) || !Array.isArray(series.values)) return [];
+    const n = Math.min(series.timestamps.length, series.values.length);
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const t = Number(series.timestamps[i]), v = Number(series.values[i]);
+      if (Number.isFinite(t) && Number.isFinite(v) && v > 0) pts.push({ t, v });
+    }
+    pts.sort((a, b) => a.t - b.t);
+    return pts;
+  }
+  function alignStaticSeries(steamSeries, buySeries) {
+    const s = cleanStaticSeries(steamSeries), b = cleanStaticSeries(buySeries);
+    const points = []; let j = -1; const maxGap = 10 * 86400000;
+    for (const sp of s) {
+      while (j + 1 < b.length && b[j + 1].t <= sp.t) j++;
+      let B = null;
+      if (j >= 0 && sp.t - b[j].t <= maxGap) B = b[j].v;
+      points.push({ t: sp.t, S: sp.v, B });
+    }
+    return points;
+  }
+  async function staticDetailPayload(id) {
+    const it = state.items.find((x) => Number(x.itemId) === Number(id));
+    if (!it) throw new Error('当前筛选结果中没有该标的');
+    const raw = await getStaticRawHistory(id);
+    const exitBuy = it.exitKey === 'buy_price';
+    const empty = { timestamps: [], values: [] };
+    const steamExit = raw[exitBuy ? 'steamBuy' : 'steamSell'] || empty;
+    const altSteam = raw[exitBuy ? 'steamSell' : 'steamBuy'] || empty;
+    const buySeries = raw[it.buyPlatform === 'BUFF' ? 'buffSell' : 'yyypSell'] || empty;
+    const points = alignStaticSeries(steamExit, buySeries);
+    return {
+      run: state.activeRun,
+      item: { ...it, exitKey: it.exitKey, buyPlatformId: it.buyPlatform === 'BUFF' ? 1 : 2 },
+      history: { steamExit, buyPlatform: buySeries, altSteam, exitKey: it.exitKey, altSteamKey: exitBuy ? 'sell_price' : 'buy_price' },
+      aligned: {
+        timestamps: points.map((p) => p.t), steam: points.map((p) => p.S), buy: points.map((p) => p.B),
+        ratio: points.map((p) => (p.B > 0 && p.S > 0 ? p.B / (p.S * 0.869) : null)),
+      },
+    };
   }
 
   async function api(path, options = {}) {
@@ -123,11 +177,7 @@
       else if (path === '/api/items') rel = 'items.json';
       else {
         const m = String(path).match(/^\/api\/items\/(\d+)(?:\?|$)/);
-        if (m) {
-          const id = Number(m[1]);
-          if (state.staticDetails?.has(id)) return { ...state.staticDetails.get(id), run: state.activeRun };
-          rel = `details/${id}.json`;
-        }
+        if (m) return staticDetailPayload(Number(m[1]));
       }
       if (!rel) throw new Error(`静态快照版不支持该接口：${path}`);
       const res = await fetch(STATIC_DATA_BASE + rel, { cache: 'no-store' });
@@ -1016,90 +1066,63 @@
     sbText.textContent = `数据更新于 ${fmtDateTime(gen)}（北京时间） · 每 45 分钟更新一次`;
   }
 
-  function applyStaticResult(result) {
-    const base = state.staticBaseRun || state.activeRun || {};
-    const config = result.config || state.staticConfig || state.savedConfig || {};
-    const nowIso = result.computedAt || new Date().toISOString();
-    const items = result.items || [];
-    const stats = {
-      ...(base.stats || {}), ...(result.summary || {}),
-      itemsRequested: Number(config.topN) || 50, itemsReturned: result.poolSize ?? items.length,
-      itemsAnalysed: items.length, itemsAvailable: result.itemsAvailable ?? items.filter((it) => it.forecast?.available).length,
-      counts: result.counts || {}, staticRecompute: true, poolSize: result.poolSize ?? state.staticPoolSize ?? null,
-      durationMs: result.durationMs ?? null,
-    };
-    const activeRun = { ...base, id: base.id || 1, startedAt: base.startedAt || nowIso, finishedAt: nowIso, status: 'success', config, stats };
-    state.activeRun = activeRun;
-    state.savedConfig = { ...(state.savedConfig || {}), ...config };
-    state.status = { ...(state.status || {}), activeRun, savedConfig: state.savedConfig, configMatchesActive: true, counts: { ...(state.status?.counts || {}), items: items.length } };
-    state.configMatchesActive = true;
+  function applyStaticDisplayConfig(config, toast = true) {
     state.staticConfig = config;
-    state.items = items;
-    state.staticDetails = new Map(Object.entries(result.details || {}).map(([k, v]) => [Number(k), v]));
-    if (result.poolSize) state.staticPoolSize = result.poolSize;
-    if (result.poolGeneratedAt) state.staticPoolGeneratedAt = result.poolGeneratedAt;
+    state.savedConfig = { ...(state.savedConfig || {}), ...config };
+    state.activeRun = { ...(state.activeRun || {}), config };
+    state.status = { ...(state.status || {}), activeRun: state.activeRun, savedConfig: state.savedConfig, configMatchesActive: true };
+    state.configMatchesActive = true;
     saveStaticSavedConfig(config);
-    const ids = new Set(items.map((it) => Number(it.itemId)));
-    state.compare = state.compare.filter((id) => ids.has(Number(id)));
-    if (!$('#compareModal').hidden) $('#compareModal').hidden = true;
-    renderHero(); renderStats(); renderTable(); renderDecisionPanel(); updateSyncUI(state.status); updateStaticBanner();
-    reloadDetailIfOpen();
+    renderHero(); renderStats(); renderTable(); renderDecisionPanel();
+    if (toast) showToast('筛选条件已应用。', 'success', 2200);
   }
 
-  function getStaticWorker() {
-    const url = new URL('static-worker.js', document.baseURI).href;
-    if (state.staticWorker && state.staticWorkerUrl === url) return state.staticWorker;
-    try { state.staticWorker?.terminate(); } catch { /* ignore */ }
-    state.staticWorkerUrl = url;
-    state.staticWorkerPending = null;
-    const w = new Worker(url, { type: 'module' });
-    w.addEventListener('message', (ev) => {
-      const pending = state.staticWorkerPending; if (!pending) return;
-      const d = ev.data || {};
-      if (d.type === 'result') { state.staticWorkerPending = null; clearTimeout(pending.timer); pending.resolve(d); }
-      else if (d.type === 'error') { state.staticWorkerPending = null; clearTimeout(pending.timer); pending.reject(new Error(d.error || '本地重算失败')); }
-    });
-    w.addEventListener('error', (ev) => {
-      const pending = state.staticWorkerPending; if (!pending) return;
-      state.staticWorkerPending = null; clearTimeout(pending.timer);
-      try { w.terminate(); } catch { /* ignore */ }
-      if (state.staticWorker === w) state.staticWorker = null;
-      pending.reject(new Error(ev.message || 'Worker 加载或执行失败'));
-    });
-    state.staticWorker = w;
-    return w;
-  }
-
-  async function runStaticRecompute(config, opts = {}) {
-    if (!STATIC_MODE) return;
+  async function applyStaticVariant(exitMode, buyPlatform, config, opts = {}) {
     if (state.staticBusy) {
-      if (!opts.silent) showToast('正在本地重算，请稍候…', 'info', 2500);
+      if (!opts.silent) showToast('正在加载筛选结果，请稍候…', 'info', 2200);
       return;
     }
     state.staticBusy = true;
+    const key = `${exitMode}-${buyPlatform}`;
     const banner = $('#syncBanner'), btext = $('#syncBannerText');
     if (banner) { banner.hidden = false; banner.classList.remove('is-error'); }
-    if (btext) btext.textContent = '正在浏览器本地重算候选池预测（仅模型参数变化时才会重算，请稍候）…';
+    if (btext) btext.textContent = '正在加载已计算好的筛选结果…';
     try {
-      const worker = getStaticWorker();
-      const result = await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          state.staticWorkerPending = null;
-          try { state.staticWorker?.terminate(); } catch { /* ignore */ }
-          state.staticWorker = null;
-          reject(new Error('本地重算超时（300 秒）'));
-        }, 300000);
-        state.staticWorkerPending = { resolve, reject, timer };
-        worker.postMessage({ type: 'recompute', baseUrl: new URL('./', document.baseURI).href, config });
-      });
-      applyStaticResult(result);
-      if (!opts.silent) showToast(`已在浏览器本地按新参数重算：${state.items.length} 个标的`, 'success', 3200);
+      let variant = state.staticVariantCache.get(key);
+      if (!variant) {
+        const res = await fetch(new URL(`data/variants/${key}.json`, document.baseURI).href, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`加载筛选结果失败（HTTP ${res.status}）`);
+        variant = await res.json();
+        state.staticVariantCache.set(key, variant);
+      }
+      const base = state.staticBaseRun || state.activeRun || {};
+      const items = variant.items || [];
+      const available = variant.available ?? items.filter((it) => it.forecast?.available).length;
+      const stats = {
+        ...(base.stats || {}), ...(variant.summary || {}),
+        itemsRequested: Number(config.topN) || items.length, itemsReturned: state.staticPoolSize ?? items.length,
+        itemsAnalysed: items.length, itemsAvailable: available, counts: variant.counts || {},
+      };
+      const activeRun = { ...base, id: base.id || 1, startedAt: base.startedAt, finishedAt: variant.generatedAt || base.finishedAt, status: 'success', config, stats };
+      state.items = items;
+      state.activeRun = activeRun;
+      state.staticConfig = config;
+      state.savedConfig = { ...(state.savedConfig || {}), ...config };
+      state.status = { ...(state.status || {}), activeRun, savedConfig: state.savedConfig, configMatchesActive: true, counts: { ...(state.status?.counts || {}), items: items.length } };
+      state.configMatchesActive = true;
+      saveStaticSavedConfig(config);
+      const ids = new Set(items.map((it) => Number(it.itemId)));
+      state.compare = state.compare.filter((id) => ids.has(Number(id)));
+      if (!$('#compareModal').hidden) $('#compareModal').hidden = true;
+      renderHero(); renderStats(); renderTable(); renderDecisionPanel(); updateSyncUI(state.status);
+      reloadDetailIfOpen();
+      if (!opts.silent) showToast('筛选条件已应用。', 'success', 2200);
     } catch (e) {
-      if (banner) banner.hidden = true;
-      updateStaticBanner();
-      showToast(`本地重算失败：${e.message}`, 'error', 7000);
+      showToast(`加载筛选结果失败：${e.message}`, 'error', 6500);
+      updateSyncUI(state.status);
     } finally {
       state.staticBusy = false;
+      if (banner) banner.hidden = true;
     }
   }
 
@@ -1145,7 +1168,7 @@
     const topN = Number($('#topN')?.value || 50);
     const el = $('#requestEstimate');
     if (STATIC_MODE) {
-      if (el) el.textContent = `静态版：获取数据时已对候选池 ${state.staticPoolSize ?? 200} 只全部完成预测；日成交/价格/关键词/TopN 仅用于筛选展示，不触发重算。`;
+      if (el) el.textContent = '';
       return;
     }
     const n = Math.ceil(topN / 50) + topN * 2;
@@ -1176,17 +1199,15 @@
     updatePresetActive('cooldownDays'); updatePresetActive('tolerancePct'); updateEstimate();
     if (STATIC_MODE) {
       form.querySelectorAll('input[name="exitMode"]').forEach((r) => { r.disabled = false; });
-      const noteText = $('#settingsNoteText');
-      if (noteText) noteText.innerHTML = '静态版：获取数据时已按 <b>日成交≥20、最低价≥¥5</b> 从 CSQAQ 取候选池并对 <b>' + (state.staticPoolSize ?? 200) + ' 只全部完成预测</b>。<b>日成交/价格/关键词/TopN 只是筛选与展示</b>，保存后立即生效、不会重算；只有修改 Steam 出手方案、买入平台、冷却天数或容忍带时，才会在浏览器本地重算整个候选池。';
       const saveBtn = $('#settingsSave');
-      if (saveBtn) saveBtn.innerHTML = `${icon('spark')}应用修改`;
+      if (saveBtn) saveBtn.innerHTML = `${icon('spark')}应用筛选`;
     }
     $('#settingsModal').hidden = false; document.body.classList.add('no-scroll');
   }
   function closeSettings() { $('#settingsModal').hidden = true; if (!isModalOpen() && !$('#drawer').classList.contains('open')) document.body.classList.remove('no-scroll'); }
   async function saveSettings() {
     if (state.settingsSaving) return;
-    if (STATIC_MODE && state.staticBusy) { showToast('正在本地重算，请稍候再修改参数…', 'info', 2500); return; }
+    if (STATIC_MODE && state.staticBusy) { showToast('正在加载筛选结果，请稍候…', 'info', 2200); return; }
     const form = $('#settingsForm');
     const cooldownDays = Number(form.elements.cooldownDays.value);
     const tolerancePct = Number(form.elements.tolerancePct.value);
@@ -1207,23 +1228,20 @@
       body.turnoverMin = Math.round(turnoverMin);
       body.minPrice = minPrice;
       const prev = state.staticConfig || {};
-      const modelKeys = ['exitMode', 'cooldownDays', 'tolerancePct', 'buyPlatform'];
-      const needsModel = modelKeys.some((k) => String(body[k]) !== String(prev[k] ?? ''));
+      // Prediction model settings are fixed at fetch time; only filter/view selections change here.
+      body.cooldownDays = prev.cooldownDays ?? 7;
+      body.tolerancePct = prev.tolerancePct ?? 1;
+      body.autoSyncMinutes = 0;
+      const variantChanged = String(body.exitMode) !== String(prev.exitMode ?? 'sell')
+        || String(body.buyPlatform) !== String(prev.buyPlatform ?? 'auto');
+      const nextConfig = { ...prev, ...body };
       closeSettings();
-      if (!needsModel) {
-        // Filters/TopN only: reuse the forecasts already computed for the whole pool.
-        const nextConfig = { ...prev, ...body };
-        state.staticConfig = nextConfig;
-        state.savedConfig = { ...(state.savedConfig || {}), ...nextConfig };
-        state.activeRun = { ...(state.activeRun || {}), config: nextConfig };
-        state.status = { ...(state.status || {}), activeRun: state.activeRun, savedConfig: state.savedConfig, configMatchesActive: true };
-        state.configMatchesActive = true;
-        saveStaticSavedConfig(nextConfig);
-        renderHero(); renderStats(); renderTable(); renderDecisionPanel();
-        showToast('筛选条件已应用：只筛选已计算好的候选池结果，不重新计算。', 'success', 3200);
+      if (!variantChanged) {
+        applyStaticDisplayConfig(nextConfig, true);
         return;
       }
-      await runStaticRecompute(body);
+      // Exit mode / buy platform selects another precomputed variant; no client-side forecast.
+      await applyStaticVariant(body.exitMode, body.buyPlatform, nextConfig);
       return;
     }
     state.settingsSaving = true; const btn = $('#settingsSave'); const old = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> 保存中…';
@@ -1318,7 +1336,11 @@
   }
 
   async function init() {
-    if (STATIC_MODE) document.body.classList.add('static-mode');
+    if (STATIC_MODE) {
+      document.body.classList.add('static-mode');
+      const sb = $('#settingsBtn span'); if (sb) sb.textContent = '筛选条件';
+      const st = $('#settingsTitle'); if (st) st.textContent = '筛选条件';
+    }
     loadWatch();
     loadRiskFilters();
     let theme = 'dark';
@@ -1330,17 +1352,14 @@
       const local = loadStaticSavedConfig();
       if (local) {
         const base = state.staticConfig || {};
-        const modelKeys = ['exitMode', 'cooldownDays', 'tolerancePct', 'buyPlatform'];
-        const needsModel = modelKeys.some((k) => String(local[k] ?? '') !== String(base[k] ?? ''));
-        if (needsModel) {
-          setTimeout(() => { runStaticRecompute(local, { silent: true }); }, 80);
+        const variantChanged = String(local.exitMode ?? base.exitMode ?? 'sell') !== String(base.exitMode ?? 'sell')
+          || String(local.buyPlatform ?? base.buyPlatform ?? 'auto') !== String(base.buyPlatform ?? 'auto');
+        const merged = { ...base, ...local, cooldownDays: base.cooldownDays ?? 7, tolerancePct: base.tolerancePct ?? 1, autoSyncMinutes: 0 };
+        if (variantChanged) {
+          setTimeout(() => { applyStaticVariant(merged.exitMode, merged.buyPlatform, merged, { silent: true }); }, 80);
         } else {
           // Saved changes were filters/TopN only: apply them to the precomputed 200 rows.
-          state.staticConfig = { ...base, ...local };
-          state.savedConfig = { ...(state.savedConfig || {}), ...state.staticConfig };
-          state.activeRun = { ...(state.activeRun || {}), config: state.staticConfig };
-          state.status = { ...(state.status || {}), activeRun: state.activeRun, savedConfig: state.savedConfig };
-          renderHero(); renderStats(); renderTable(); renderDecisionPanel();
+          applyStaticDisplayConfig(merged, false);
         }
       }
     }

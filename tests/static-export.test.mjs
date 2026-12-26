@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { staticIndexHtml, buildPayloads, writeStaticSite, writeStaticPoolSite } from '../src/static-export.mjs';
+import { staticIndexHtml, writeStaticVariantsSite } from '../src/static-export.mjs';
 
 test('static index rewrites root-absolute assets and injects the static boot before app.js', () => {
   const html = [
@@ -22,74 +22,47 @@ test('static index rewrites root-absolute assets and injects the static boot bef
   assert.ok(out.indexOf('window.__RADAR_STATIC__=true') < out.indexOf('src="app.js"'), 'boot must run before app.js');
 });
 
-test('buildPayloads produces static status/items payloads with no auth secrets', () => {
-  const snapshot = {
-    run: { id: 7, status: 'success', config: { topN: 50 }, stats: { itemsAvailable: 2 } },
-    items: [{ itemId: 1 }, { itemId: 2 }],
-    details: {},
-    savedConfig: { topN: 50 },
-    runs: [{ id: 7 }],
-  };
-  const p = buildPayloads(snapshot, '2026-12-26T02:30:00.000Z');
-  assert.equal(p.status.static, true);
-  assert.equal(p.status.sync.running, false);
-  assert.equal(p.status.savedConfig.topN, 50);
-  assert.equal(p.itemsPayload.items.length, 2);
-  assert.equal(p.itemsPayload.static, true);
-  const all = JSON.stringify(p);
-  assert.ok(!/secret-token-value/.test(all));
-  assert.ok(!all.includes('api-config.json'));
-  assert.ok(!all.includes('apiToken'));
-});
-
-test('writeStaticSite copies public assets and JSON but never copies SQLite or the local API config', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'radar-static-'));
+test('writeStaticVariantsSite publishes precomputed variants, pool, raw histories and no engine/worker code', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'radar-static-variants-'));
   const outDir = path.join(tmp, 'site');
   try {
-    const status = { app: 'csqaq-radar', static: true, generatedAt: '2026-12-26T02:30:00.000Z' };
-    const itemsPayload = { static: true, items: [{ itemId: 23977, name: 'x' }], savedConfig: { topN: 50 }, runs: [] };
-    const details = { 23977: { item: { itemId: 23977 }, history: {} } };
-    const r = writeStaticSite({ outDir, status, itemsPayload, details });
-    assert.equal(r.items, 1);
-    assert.equal(r.details, 1);
-    const index = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
-    assert.ok(index.includes('window.__RADAR_STATIC__=true'));
-    assert.ok(index.includes('src="app.js" defer'));
-    assert.ok(!index.includes('src="/app.js"'));
-    assert.ok(fs.existsSync(path.join(outDir, 'app.js')));
-    assert.ok(fs.existsSync(path.join(outDir, 'styles.css')));
-    assert.ok(fs.existsSync(path.join(outDir, 'vendor', 'echarts.min.js')));
-    assert.ok(fs.existsSync(path.join(outDir, '.nojekyll')));
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(outDir, 'data', 'status.json'), 'utf8')).static, true);
-    assert.equal(JSON.parse(fs.readFileSync(path.join(outDir, 'data', 'items.json'), 'utf8')).items[0].itemId, 23977);
-    assert.equal(JSON.parse(fs.readFileSync(path.join(outDir, 'data', 'details', '23977.json'), 'utf8')).item.itemId, 23977);
-    assert.ok(!fs.existsSync(path.join(outDir, 'data', 'api-config.json')));
-    assert.ok(!fs.existsSync(path.join(outDir, 'data', 'csqaq.db')));
-    assert.ok(!fs.existsSync(path.join(outDir, 'data', 'csqaq.db-wal')));
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-});
-
-test('writeStaticPoolSite writes the 200-pool data files and browser engine modules', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'radar-static-pool-'));
-  const outDir = path.join(tmp, 'site');
-  try {
-    const pool = { generatedAt: '2026-12-26T02:30:00.000Z', sortBy: 1, rankedBy: 'steam_buy', items: [{ itemId: 101 }] };
-    const histories = { 101: { steamBuy: { timestamps: [1], values: [10] }, steamSell: { timestamps: [1], values: [11] }, buffSell: { timestamps: [1], values: [7] }, yyypSell: { timestamps: [1], values: [8] } } };
-    const r = writeStaticPoolSite({
-      outDir, status: { app: 'csqaq-radar', static: true }, itemsPayload: { items: [{ itemId: 101 }] },
-      details: { 101: { item: { itemId: 101 } } }, pool, histories,
+    const variants = {
+      'sell-auto': {
+        key: 'sell-auto', exitMode: 'sell', buyPlatform: 'auto', cooldownDays: 7, tolerancePct: 1,
+        generatedAt: '2026-12-26T02:30:00.000Z', summary: { backtest: { nPairs: 10 } }, counts: { directionUp: 1 }, available: 1,
+        items: [{ itemId: 101, ratio: 0.7, forecast: { available: true } }],
+      },
+      'buy-auto': {
+        key: 'buy-auto', exitMode: 'buy', buyPlatform: 'auto', cooldownDays: 7, tolerancePct: 1,
+        generatedAt: '2026-12-26T02:30:00.000Z', summary: {}, counts: {}, available: 1,
+        items: [{ itemId: 101, ratio: 0.75, forecast: { available: true } }],
+      },
+    };
+    const pool = { generatedAt: '2026-12-26T02:30:00.000Z', sortBy: 0, rankedBy: 'steam_sell', items: [{ itemId: 101 }] };
+    const histories = { 101: {
+      steamBuy: { timestamps: [1], values: [10] }, steamSell: { timestamps: [1], values: [11] },
+      buffSell: { timestamps: [1], values: [7] }, yyypSell: { timestamps: [1], values: [8] },
+    } };
+    const r = writeStaticVariantsSite({
+      outDir, status: { app: 'csqaq-radar', static: true, generatedAt: '2026-12-26T02:30:00.000Z' },
+      itemsPayload: { static: true, items: variants['sell-auto'].items, savedConfig: { topN: 200 } },
+      pool, histories, variants, defaultVariant: 'sell-auto',
     });
     assert.equal(r.pool, 1);
     assert.equal(r.histories, 1);
-    for (const f of ['config.mjs', 'forecast.mjs', 'static-core.mjs', 'static-worker.js', 'data/pool.json', 'data/status.json', 'data/items.json', 'data/details/101.json', 'data/history/101.json']) {
+    assert.equal(r.variants, 2);
+    for (const f of ['index.html', 'app.js', 'styles.css', '.nojekyll', 'data/status.json', 'data/items.json', 'data/pool.json', 'data/history/101.json', 'data/variants/index.json', 'data/variants/sell-auto.json', 'data/variants/buy-auto.json']) {
       assert.ok(fs.existsSync(path.join(outDir, f)), `missing ${f}`);
     }
-    assert.equal(JSON.parse(fs.readFileSync(path.join(outDir, 'data', 'pool.json'), 'utf8')).items[0].itemId, 101);
+    const index = JSON.parse(fs.readFileSync(path.join(outDir, 'data', 'variants', 'index.json'), 'utf8'));
+    assert.equal(index.defaultKey, 'sell-auto');
+    assert.deepEqual(index.variants.map((v) => v.key).sort(), ['buy-auto', 'sell-auto']);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(outDir, 'data', 'variants', 'buy-auto.json'), 'utf8')).items[0].ratio, 0.75);
     assert.equal(JSON.parse(fs.readFileSync(path.join(outDir, 'data', 'history', '101.json'), 'utf8')).histories.yyypSell.values[0], 8);
-    assert.ok(!fs.existsSync(path.join(outDir, 'data', 'api-config.json')));
-    assert.ok(!fs.existsSync(path.join(outDir, 'data', 'csqaq.db')));
+    // The browser must only read precomputed data; no forecasting code or worker is published.
+    for (const f of ['static-worker.js', 'forecast.mjs', 'static-core.mjs', 'config.mjs', 'data/details', 'data/api-config.json', 'data/csqaq.db']) {
+      assert.ok(!fs.existsSync(path.join(outDir, f)), `unexpected published file ${f}`);
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

@@ -239,13 +239,13 @@
           </div>
         </section>
         <section class="form-section form-row three">
-          <div>
+          <div class="static-hide-model">
             <div class="form-label">冷却天数 <span class="form-hint">H 天</span></div>
             <div class="input-with-suffix"><input type="number" id="cooldownDays" name="cooldownDays" min="1" max="30" step="1" required><span>天</span></div>
             <div class="preset-chips" data-preset-for="cooldownDays"><button type="button" data-value="5">5</button><button type="button" data-value="7" class="is-preset-active">7</button><button type="button" data-value="10">10</button><button type="button" data-value="14">14</button></div>
             <div class="form-help">CS2 新获得饰品通常有 7 天市场冷却；可调 1–30 天做情景分析。</div>
           </div>
-          <div>
+          <div class="static-hide-model">
             <div class="form-label">维持容忍带 <span class="form-hint">±%</span></div>
             <div class="input-with-suffix"><span>±</span><input type="number" id="tolerancePct" name="tolerancePct" min="0" max="5" step="0.1" required><span>%</span></div>
             <div class="preset-chips" data-preset-for="tolerancePct"><button type="button" data-value="0.5">0.5%</button><button type="button" data-value="1" class="is-preset-active">1%</button><button type="button" data-value="2">2%</button></div>
@@ -253,7 +253,7 @@
           </div>
           <div>
             <div class="form-label">分析标的数量</div>
-            <label class="select-box full"><select id="topN" name="topN" aria-label="分析标的数量"><option value="12">Top 12 · 轻量</option><option value="16">Top 16</option><option value="20">Top 20</option><option value="24">Top 24 · 快速</option><option value="32">Top 32</option><option value="40">Top 40</option><option value="50" selected>Top 50 · 完整榜单（推荐）</option><option value="100">Top 100</option><option value="200">Top 200 · 候选池全量（重算较慢）</option></select><svg class="icon select-chevron"><use href="#i-chevron"></use></svg></label>
+            <label class="select-box full"><select id="topN" name="topN" aria-label="分析标的数量"><option value="12">Top 12</option><option value="16">Top 16</option><option value="20">Top 20</option><option value="24">Top 24</option><option value="32">Top 32</option><option value="40">Top 40</option><option value="50" selected>Top 50</option><option value="100">Top 100</option><option value="200">Top 200 · 全部候选池（推荐）</option></select><svg class="icon select-chevron"><use href="#i-chevron"></use></svg></label>
             <div class="form-help" id="requestEstimate">首次约 101 次 CSQAQ 请求</div>
             <div class="form-help form-help-warm">官方 API 限速 1 次/秒；首次拉取 Top 50 约 2–6 分钟（视 API 响应速度），日线 4 小时内复用本地缓存，实时价每次刷新。</div>
           </div>

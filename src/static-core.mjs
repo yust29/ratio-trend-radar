@@ -1,5 +1,5 @@
-// Pure helpers shared by the Node static collector and the browser Web Worker.
-// No Node-only APIs here: this file is copied into dist/pages and imported by static-worker.js.
+// Pure helpers used by the Node static collector at fetch time.
+// The published static site only contains precomputed JSON; this module is not shipped.
 import { normalizeSettings } from './config.mjs';
 import { alignSeries, ratioOf, analyzeRecords } from './forecast.mjs';
 
@@ -152,9 +152,9 @@ export function countForecasts(forecasts) {
 
 /**
  * Analyze selected pool items. Returns app items, drawer details, summary and counts.
- * This is the single computation path used by both static-sync.mjs and static-worker.js.
+ * Single computation path used by static-sync.mjs when building precomputed variants.
  */
-export function analyzeStaticSelection(selected, historiesByItem, configInput, now = Date.now()) {
+export function analyzeStaticSelection(selected, historiesByItem, configInput, now = Date.now(), opts = {}) {
   const config = normalizeSettings(configInput || {});
   const capturedAt = new Date(now).toISOString();
   const engineInputs = selected.map(({ quote, selection }) => buildEngineRecord(quote, selection, historiesByItem.get(Number(quote.itemId)) || {}));
@@ -164,9 +164,11 @@ export function analyzeStaticSelection(selected, historiesByItem, configInput, n
     return buildAppItem(quote, selection, forecasts.get(id), capturedAt, 1);
   });
   const details = {};
-  for (const { quote, selection } of selected) {
-    const id = Number(quote.itemId);
-    details[id] = buildDetailPayload(quote, selection, historiesByItem.get(id) || {}, forecasts.get(id), capturedAt);
+  if (opts.includeDetails !== false) {
+    for (const { quote, selection } of selected) {
+      const id = Number(quote.itemId);
+      details[id] = buildDetailPayload(quote, selection, historiesByItem.get(id) || {}, forecasts.get(id), capturedAt);
+    }
   }
   return { items, details, forecasts, summary, counts: countForecasts(forecasts), config, now, capturedAt, engineInputs };
 }
