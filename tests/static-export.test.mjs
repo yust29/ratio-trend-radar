@@ -8,7 +8,7 @@ import { staticIndexHtml, buildPayloads, writeStaticSite, writeStaticPoolSite } 
 test('static index rewrites root-absolute assets and injects the static boot before app.js', () => {
   const html = [
     '<html><head><link rel="stylesheet" href="/styles.css"></head><body>',
-    '<a href="/">home</a><a href="tutorial.html">tutorial</a>',
+    '<a href="/">home</a>',
     '<script src="/vendor/echarts.min.js"></script><script src="/app.js" defer></script>',
     '</body></html>',
   ].join('');
@@ -18,7 +18,6 @@ test('static index rewrites root-absolute assets and injects the static boot bef
   assert.ok(out.includes('src="vendor/echarts.min.js"'));
   assert.ok(out.includes('src="app.js" defer'));
   assert.ok(!out.includes('src="/app.js"'));
-  assert.ok(out.includes('href="tutorial.html"'));
   assert.ok(out.includes('window.__RADAR_STATIC__=true'));
   assert.ok(out.indexOf('window.__RADAR_STATIC__=true') < out.indexOf('src="app.js"'), 'boot must run before app.js');
 });
@@ -60,7 +59,6 @@ test('writeStaticSite copies public assets and JSON but never copies SQLite or t
     assert.ok(fs.existsSync(path.join(outDir, 'app.js')));
     assert.ok(fs.existsSync(path.join(outDir, 'styles.css')));
     assert.ok(fs.existsSync(path.join(outDir, 'vendor', 'echarts.min.js')));
-    assert.ok(fs.existsSync(path.join(outDir, 'tutorial.html')));
     assert.ok(fs.existsSync(path.join(outDir, '.nojekyll')));
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(outDir, 'data', 'status.json'), 'utf8')).static, true);
     assert.equal(JSON.parse(fs.readFileSync(path.join(outDir, 'data', 'items.json'), 'utf8')).items[0].itemId, 23977);

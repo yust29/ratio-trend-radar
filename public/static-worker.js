@@ -30,7 +30,16 @@ self.onmessage = async (event) => {
   try {
     baseUrl = msg.baseUrl;
     const pool = await getJson('data/pool.json');
-    const selected = selectPoolItems(pool.items || [], msg.config || {});
+    const incoming = msg.config || {};
+    // The exported base pool is already queried with these fixed conditions; clamp again
+    // so a stale localStorage entry cannot pretend the page can widen the pool.
+    const config = {
+      ...incoming,
+      exitMode: 'sell',
+      turnoverMin: Math.max(20, Number(incoming.turnoverMin) || 0),
+      minPrice: Math.max(5, Number(incoming.minPrice) || 0),
+    };
+    const selected = selectPoolItems(pool.items || [], config);
     if (!selected.length) throw new Error('当前筛选条件下候选池里没有可用标的，请放宽价格、成交、关键词或平台条件。');
     await mapLimit(selected.map(({ quote }) => Number(quote.itemId)), 6, async (id) => {
       if (historyCache.has(id)) return;
@@ -43,7 +52,7 @@ self.onmessage = async (event) => {
       histories.set(id, historyCache.get(id) || {});
     }
     const now = Date.parse(pool.generatedAt || '') || Date.now();
-    const result = analyzeStaticSelection(selected, histories, msg.config || {}, now);
+    const result = analyzeStaticSelection(selected, histories, config, now);
     const available = result.items.filter((it) => it.forecast?.available).length;
     self.postMessage({
       type: 'result',

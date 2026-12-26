@@ -84,7 +84,7 @@
     pollTimer: null, sawRunning: false, toastTimer: null,
     settingsSaving: false,
     staticInitialized: false, staticConfig: null, staticPoolSize: null, staticPoolGeneratedAt: null,
-    staticBaseRun: null, staticDetails: new Map(), staticRecomputedAt: null, staticBusy: false,
+    staticBaseRun: null, staticDetails: new Map(), staticBusy: false,
   };
 
   function loadWatch() {
@@ -106,11 +106,11 @@
   }
   function loadStaticSavedConfig() {
     if (!STATIC_MODE) return null;
-    try { const c = JSON.parse(localStorage.getItem('radar-static-config') || 'null'); return c && typeof c === 'object' ? c : null; } catch { return null; }
+    try { const c = JSON.parse(localStorage.getItem('radar-static-config-v2') || 'null'); return c && typeof c === 'object' ? c : null; } catch { return null; }
   }
   function saveStaticSavedConfig(config) {
     if (!STATIC_MODE) return;
-    try { localStorage.setItem('radar-static-config', JSON.stringify(config)); } catch { /* ignore */ }
+    try { localStorage.setItem('radar-static-config-v2', JSON.stringify(config)); } catch { /* ignore */ }
   }
 
   async function api(path, options = {}) {
@@ -239,13 +239,19 @@
     else if (lastFail) dot.classList.add('is-error');
     if (active) {
       const st = active.stats || {};
-      $('#lastSyncText').textContent = `最近同步：${timeAgo(active.finishedAt)}`;
       const sub = $('#lastSyncSub');
       sub.classList.remove('warn');
-      let text = `${fmtDateTime(active.finishedAt)} · 分析 ${st.itemsAvailable ?? state.items.length} 个标的 · ${cfg.cooldownDays ?? 7} 天冷却`;
-      if (state.configMatchesActive === false) { text = '参数已修改，当前仍展示上次同步结果；点“同步最新行情”应用新参数。'; sub.classList.add('warn'); }
-      else if (lastFail) { text = '最近一次同步失败，当前展示上一次成功结果。'; sub.classList.add('warn'); }
-      sub.textContent = text;
+      if (STATIC_MODE) {
+        const gen = state.staticPoolGeneratedAt || state.status?.poolGeneratedAt || state.status?.generatedAt || active.finishedAt;
+        $('#lastSyncText').textContent = `数据更新于 ${fmtDateTime(gen)}`;
+        sub.textContent = '每 45 分钟更新一次 · 北京时间 · 基础条件：日成交≥20 / 最低价¥5 / Steam挂底价';
+      } else {
+        $('#lastSyncText').textContent = `最近同步：${timeAgo(active.finishedAt)}`;
+        let text = `${fmtDateTime(active.finishedAt)} · 分析 ${st.itemsAvailable ?? state.items.length} 个标的 · ${cfg.cooldownDays ?? 7} 天冷却`;
+        if (state.configMatchesActive === false) { text = '参数已修改，当前仍展示上次同步结果；点“同步最新行情”应用新参数。'; sub.classList.add('warn'); }
+        else if (lastFail) { text = '最近一次同步失败，当前展示上一次成功结果。'; sub.classList.add('warn'); }
+        sub.textContent = text;
+      }
     } else {
       $('#lastSyncText').textContent = '尚未同步';
       $('#lastSyncSub').textContent = '点击右上角“同步最新行情”；首次全量拉取约 2–6 分钟，日线缓存后仅需数秒';
@@ -980,16 +986,13 @@
     }
   }
 
-  function updateStaticBanner(textOverride) {
+  function updateStaticBanner() {
     if (!STATIC_MODE) return;
     const sb = $('#staticBanner'); if (!sb) return;
     sb.hidden = false;
     const sbText = $('#staticBannerText'); if (!sbText) return;
-    if (textOverride) { sbText.textContent = textOverride; return; }
     const gen = state.staticPoolGeneratedAt || state.status?.poolGeneratedAt || state.status?.generatedAt || state.activeRun?.finishedAt;
-    const pool = state.staticPoolSize ?? state.status?.poolSize ?? '—';
-    const local = state.staticRecomputedAt ? ` · 已按浏览器本地参数重算（${fmtDateTime(state.staticRecomputedAt)}）` : ' · 修改预测参数会在浏览器本地重算';
-    sbText.textContent = `GitHub Pages 静态快照 · 基础行情生成于 ${fmtDateTime(gen)}（北京时间）· 候选池 ${pool} 只 · 每 15 分钟尽力同步${local}`;
+    sbText.textContent = `数据更新于 ${fmtDateTime(gen)}（北京时间） · 每 45 分钟更新一次`;
   }
 
   function applyStaticResult(result) {
@@ -1012,7 +1015,6 @@
     state.staticConfig = config;
     state.items = items;
     state.staticDetails = new Map(Object.entries(result.details || {}).map(([k, v]) => [Number(k), v]));
-    state.staticRecomputedAt = nowIso;
     if (result.poolSize) state.staticPoolSize = result.poolSize;
     if (result.poolGeneratedAt) state.staticPoolGeneratedAt = result.poolGeneratedAt;
     saveStaticSavedConfig(config);
@@ -1101,7 +1103,7 @@
     const topN = Number($('#topN')?.value || 50);
     const el = $('#requestEstimate');
     if (STATIC_MODE) {
-      if (el) el.textContent = `静态快照版：从已下载的 ${state.staticPoolSize ?? '候选池'} 只候选中筛选并本地重算 Top ${topN}；不会请求 CSQAQ API。`;
+      if (el) el.textContent = `静态版：基础池已按 Steam挂底价 / 日成交≥20 / 最低价¥5 获取 ${state.staticPoolSize ?? 200} 只；可进一步筛选并本地重算 Top ${topN}。`;
       return;
     }
     const n = Math.ceil(topN / 50) + topN * 2;
@@ -1110,7 +1112,7 @@
   function openSettings() {
     const c = STATIC_MODE ? (state.staticConfig || state.savedConfig || {}) : (state.savedConfig || {});
     const form = $('#settingsForm');
-    setRadio(form, 'exitMode', c.exitMode || 'buy');
+    setRadio(form, 'exitMode', STATIC_MODE ? 'sell' : (c.exitMode || 'buy'));
     setRadio(form, 'buyPlatform', c.buyPlatform || 'auto');
     form.elements.cooldownDays.value = c.cooldownDays ?? 7;
     form.elements.tolerancePct.value = c.tolerancePct ?? 1;
@@ -1119,9 +1121,9 @@
       const opt = document.createElement('option'); opt.value = String(c.topN); opt.textContent = `Top ${c.topN}`; topSel.appendChild(opt);
     }
     form.elements.topN.value = String(c.topN ?? 50);
-    form.elements.turnoverMin.value = c.turnoverMin ?? 10;
-    form.elements.minPrice.value = c.minPrice ?? 1;
-    form.elements.maxPrice.value = c.maxPrice ?? 5000;
+    form.elements.turnoverMin.value = STATIC_MODE ? (c.turnoverMin ?? 20) : (c.turnoverMin ?? 10);
+    form.elements.minPrice.value = STATIC_MODE ? (c.minPrice ?? 5) : (c.minPrice ?? 1);
+    form.elements.maxPrice.value = STATIC_MODE ? (c.maxPrice ?? 1000000) : (c.maxPrice ?? 5000);
     form.elements.keyword.value = c.keyword || '';
     const autoMin = Number(c.autoSyncMinutes || 0);
     const enabled = autoMin > 0;
@@ -1131,8 +1133,14 @@
     sel.disabled = !enabled;
     updatePresetActive('cooldownDays'); updatePresetActive('tolerancePct'); updateEstimate();
     if (STATIC_MODE) {
+      setRadio(form, 'exitMode', 'sell');
+      form.querySelectorAll('input[name="exitMode"]').forEach((r) => { r.disabled = true; });
+      const ti = form.elements.turnoverMin, mi = form.elements.minPrice;
+      ti.min = '20'; mi.min = '5';
+      if (Number(ti.value) < 20) ti.value = '20';
+      if (Number(mi.value) < 5) mi.value = '5';
       const noteText = $('#settingsNoteText');
-      if (noteText) noteText.innerHTML = '静态快照版：修改的是<b>浏览器本地筛选与预测参数</b>；保存后会使用已下载的 <b>候选池 ' + (state.staticPoolSize ?? 200) + ' 只</b> 原始行情与历史在本地重算，不会调用 CSQAQ API。';
+      if (noteText) noteText.innerHTML = '静态快照版：基础池已按 <b>Steam挂底价、日成交≥20、最低价≥¥5</b> 抓取 ' + (state.staticPoolSize ?? 200) + ' 只；这里可进一步收紧筛选或修改冷却/容忍带/平台/TopN，保存后在浏览器本地重算，不会调用 CSQAQ API。';
       const saveBtn = $('#settingsSave');
       if (saveBtn) saveBtn.innerHTML = `${icon('spark')}应用并在本地重算`;
     }
@@ -1159,6 +1167,11 @@
       autoSyncMinutes: $('#autoSyncEnabled').checked ? Number($('#autoSyncMinutes').value) : 0,
     };
     if (STATIC_MODE) {
+      if (turnoverMin < 20) return showToast('静态版基础池要求日成交下限不低于 20；网页只能在此基础上进一步收紧。', 'error');
+      if (minPrice < 5) return showToast('静态版基础池要求最低价不低于 ¥5；网页只能在此基础上进一步收紧。', 'error');
+      body.exitMode = 'sell';
+      body.turnoverMin = Math.max(20, Math.round(turnoverMin));
+      body.minPrice = Math.max(5, minPrice);
       closeSettings();
       await runStaticRecompute(body);
       return;

@@ -28,7 +28,13 @@ function readConfig() {
   if (process.env.SYNC_CFG) {
     try { raw = JSON.parse(process.env.SYNC_CFG); } catch { throw new Error('SYNC_CFG 不是有效 JSON'); }
   }
-  return normalizeSettings(raw);
+  // The base universe is fixed: Steam 挂底价, daily turnover >= 20, minimum price >= 5.
+  // The repository variable may only change page-side model defaults (cooldown/tolerance/TopN/platform).
+  return normalizeSettings({
+    cooldownDays: raw.cooldownDays ?? 7, tolerancePct: raw.tolerancePct ?? 1,
+    topN: raw.topN ?? 50, buyPlatform: raw.buyPlatform ?? 'auto',
+    exitMode: 'sell', turnoverMin: 20, minPrice: 5, maxPrice: 1000000, keyword: '', autoSyncMinutes: 0,
+  });
 }
 
 function loadCache() {
@@ -50,18 +56,16 @@ function saveCache(cache, poolIds) {
   fs.writeFileSync(CACHE_FILE, JSON.stringify({ version: 1, entries }), 'utf8');
 }
 
-async function fetchPool(api, config) {
-  const sortBy = config.exitMode === 'sell' ? 0 : 1;
+async function fetchPool(api) {
+  const sortBy = 0; // Steam 挂底价
   const pages = Math.ceil(POOL_SIZE / 50);
   const quotes = [];
   const seen = new Set();
   for (let page = 1; page <= pages; page++) {
-    // Deliberately unfiltered: the page-level filters are applied in the browser.
+    // Fixed base conditions are applied here; the browser can only narrow further.
     const rows = await api.exchangeList({
       page_index: page, res: 0, platforms: 'BUFF-YYYP', sort_by: sortBy,
-      // Keep the API's normal minimum price (¥1). Asking for sub-¥1 items fills the whole
-      // ranking with 0.03-yuan stickers that the page-level price filter would exclude anyway.
-      text: '', turnover: 0, min_price: 1, max_price: 1000000,
+      text: '', turnover: 20, min_price: 5, max_price: 1000000,
     });
     if (!Array.isArray(rows) || !rows.length) break;
     for (const row of rows) {
@@ -141,14 +145,14 @@ async function main() {
   log(`候选池大小：${POOL_SIZE}；历史 TTL：${TTL_MIN} 分钟；历史缓存：${path.relative(ROOT, CACHE_FILE)}`);
   const api = createCsqaqClient({ onLog: (m) => log('  ·', m) });
   if (!api.configured) throw new Error('未配置 CSQAQ官方 API Token（环境变量 CSQAQ_API_TOKEN 或本机 data/api-config.json）。');
-  log('正在读取未筛选挂刀榜候选池…');
-  const { quotes, sortBy, rankedBy } = await fetchPool(api, config);
+  log('正在按基础条件读取候选池：Steam 挂底价 · 日成交≥20 · 最低价≥¥5…');
+  const { quotes, sortBy, rankedBy } = await fetchPool(api);
   log(`已获取候选池 ${quotes.length} / ${POOL_SIZE} 只（排序：${rankedBy === 'steam_buy' ? 'Steam 丢求购' : 'Steam 挂底价'}）。`);
 
   // Select the default display set BEFORE fetching histories so a bad default filter
   // configuration fails in seconds instead of after hundreds of chart requests.
   const selected = selectPoolItems(quotes, config);
-  if (!selected.length) throw new Error('默认筛选条件下候选池里没有可用标的，请检查仓库 Variable CSQAQ_SYNC_CONFIG 中的价格/成交/关键词条件。');
+  if (!selected.length) throw new Error('默认参数下候选池里没有可用标的，请检查候选池数据。');
   log(`默认参数下选中 ${selected.length} / ${quotes.length} 只，开始拉取/缓存候选池历史…`);
 
   const cache = loadCache();
