@@ -1,6 +1,13 @@
 name: Sync CSQAQ and deploy GitHub Pages
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'src/**'
+      - 'package.json'
+      - '.github/workflows/pages.yml'
   schedule:
     # Best-effort every 15 minutes, offset from the top of the hour.
     - cron: '2-59/15 * * * *'
