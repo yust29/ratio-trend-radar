@@ -428,17 +428,17 @@
     const exitLabel = (f?.exitKey || it.exitKey) === 'buy_price' ? '丢求购' : '挂底价';
     const name = it.name || it.marketHashName || `#${it.itemId}`;
     return `<tr data-id="${Number(it.itemId)}" class="${f?.available ? '' : 'is-na'}">
-      <td><div class="col-item"><span class="rank">${String(idx + 1).padStart(2, '0')}</span>${thumbHtml(it)}<div class="item-main"><div class="item-name" title="${esc(name)}">${esc(name)}</div><div class="item-sub"><span>${platLabel} 买入</span><span class="sep">·</span>${tagHtml}</div></div></div></td>
-      <td><div class="ratio-big">${fmtRatio(it.ratio)}</div><div class="cell-sub">越低越划算</div></td>
-      <td>${expectedCell(f)}</td>
-      <td><div class="price-line"><span class="plat-badge ${platClass}">${platLabel}</span><span>${fmtPrice(it.buyPrice)}</span><span class="arrow">→</span><span>${fmtPrice(it.exitPrice)}</span></div><div class="cell-sub">Steam ${exitLabel} · 到手 ${fmtMoney(it.netSteam)}</div></td>
-      <td><div class="turnover num">${fmtInt(it.turnoverNumber)}</div><div class="cell-sub">件 / 日</div></td>
-      <td>${stayCell(f)}</td>
-      <td>${distCell(f)}</td>
-      <td>${rangeCell(f)}</td>
-      <td>${dirCell(f)}</td>
-      <td>${confCell(f)}</td>
-      <td><div class="row-actions"><button type="button" class="compare-btn ${compared ? 'is-selected' : ''}" data-compare="${Number(it.itemId)}" aria-label="${compared ? '取消对比' : '加入对比'}" title="${compared ? '取消对比' : '加入对比'}">${icon('compare')}</button><button type="button" class="star-btn ${watched ? 'is-watched' : ''}" data-star="${Number(it.itemId)}" aria-label="${watched ? '移出自选' : '加入自选'}" title="${watched ? '移出自选' : '加入自选'}">${icon('star')}</button></div></td>
+      <td class="col-item-cell"><div class="col-item"><span class="rank">${String(idx + 1).padStart(2, '0')}</span>${thumbHtml(it)}<div class="item-main"><div class="item-name" title="${esc(name)}">${esc(name)}</div><div class="item-sub"><span>${platLabel} 买入</span><span class="sep">·</span>${tagHtml}</div></div></div></td>
+      <td class="col-ratio" data-label="当前比例"><div class="ratio-big">${fmtRatio(it.ratio)}</div><div class="cell-sub">越低越划算</div></td>
+      <td class="col-expected" data-label="7 天预期比例">${expectedCell(f)}</td>
+      <td class="col-price" data-label="平台买入 → Steam 出手"><div class="price-line"><span class="plat-badge ${platClass}">${platLabel}</span><span>${fmtPrice(it.buyPrice)}</span><span class="arrow">→</span><span>${fmtPrice(it.exitPrice)}</span></div><div class="cell-sub">Steam ${exitLabel} · 到手 ${fmtMoney(it.netSteam)}</div></td>
+      <td class="col-turnover" data-label="日成交"><div class="turnover num">${fmtInt(it.turnoverNumber)}</div><div class="cell-sub">件 / 日</div></td>
+      <td class="col-stay" data-label="维持或更好">${stayCell(f)}</td>
+      <td class="col-dist" data-label="改善 / 维持 / 走弱">${distCell(f)}</td>
+      <td class="col-range" data-label="比例区间 / 稳定度">${rangeCell(f)}</td>
+      <td class="col-dir" data-label="方向">${dirCell(f)}</td>
+      <td class="col-conf" data-label="置信度">${confCell(f)}</td>
+      <td class="col-actions"><div class="row-actions"><button type="button" class="compare-btn ${compared ? 'is-selected' : ''}" data-compare="${Number(it.itemId)}" aria-label="${compared ? '取消对比' : '加入对比'}" title="${compared ? '取消对比' : '加入对比'}">${icon('compare')}</button><button type="button" class="star-btn ${watched ? 'is-watched' : ''}" data-star="${Number(it.itemId)}" aria-label="${watched ? '移出自选' : '加入自选'}" title="${watched ? '移出自选' : '加入自选'}">${icon('star')}</button></div></td>
     </tr>`;
   }
 

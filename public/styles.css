@@ -895,6 +895,69 @@ html[data-theme="light"] .choice > span b em { color: #fffaf1; }
   .seg-options span { flex-direction: row; align-items: center; justify-content: flex-start; gap: 7px; min-height: 38px; }
   .auto-sync-row { flex-direction: column; align-items: flex-start; }
   .toast { right: 12px; left: 12px; bottom: 12px; max-width: none; }
+  /* Mobile data-first order: overview -> candidate cards -> decision panel -> methodology. */
+  main.wrap { display: flex; flex-direction: column; }
+  main.wrap > * { order: 10; }
+  main.wrap > .hero { order: 1; padding-top: 20px; padding-bottom: 2px; }
+  main.wrap > .stat-grid { order: 2; }
+  main.wrap > .table-panel { order: 3; }
+  main.wrap > .decision-panel { order: 4; }
+  main.wrap > .definition { order: 5; }
+  main.wrap > .method-grid { order: 6; }
+  main.wrap > .footer { order: 7; }
+  .hero h1 { font-size: clamp(27px, 7.8vw, 36px); margin-bottom: 10px; }
+  .hero-copy > p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12.5px; line-height: 1.65; }
+  .hero-chips { margin-top: 10px; gap: 6px; }
+  .stat-card { min-height: 112px; padding: 12px 12px 10px; }
+}
+/* ---------- phone/tablet: candidate rows become cards, no horizontal scrolling ---------- */
+@media (max-width: 900px) {
+  .table-scroll { overflow-x: visible; border-top: 0; contain: none; -webkit-overflow-scrolling: auto; }
+  .data-table { display: block; width: 100%; min-width: 0; border-collapse: separate; }
+  .data-table thead { display: none; }
+  .data-table tbody { display: flex; flex-direction: column; gap: 10px; padding: 12px 12px 4px; }
+  .data-table tbody tr {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; row-gap: 0;
+    align-items: start; position: relative; padding: 12px 12px 8px;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 15px;
+  }
+  .data-table tbody tr:hover { background: var(--panel-2); }
+  .data-table tbody tr:last-child td { border-bottom: 0; }
+  .data-table tbody td {
+    display: block; width: auto; min-width: 0 !important; padding: 6px 0 !important;
+    border-bottom: 0 !important; vertical-align: top;
+  }
+  .data-table tbody td[data-label]::before {
+    content: attr(data-label); display: block; margin-bottom: 3px;
+    font-size: 10px; line-height: 1.3; color: var(--faint); letter-spacing: 0.02em; white-space: nowrap;
+  }
+  .data-table tbody td.col-item-cell {
+    grid-column: 1 / -1; min-width: 0; padding: 0 64px 9px 0 !important; margin-bottom: 3px;
+    border-bottom: 1px solid var(--line) !important;
+  }
+  .data-table tbody td.col-actions { position: absolute; top: 9px; right: 8px; padding: 0 !important; width: auto; }
+  .data-table tbody td.col-price, .data-table tbody td.col-dist, .data-table tbody td.col-range { grid-column: 1 / -1; }
+  .data-table tbody td.col-price { padding-top: 8px !important; }
+  .data-table .col-item { min-width: 0; width: 100%; gap: 9px; }
+  .data-table .thumb { width: 40px; height: 40px; flex-basis: 40px; }
+  .data-table .item-main { flex: 1 1 auto; min-width: 0; }
+  .data-table .item-name { max-width: none; font-size: 13.5px; }
+  .data-table .item-sub { font-size: 10.5px; }
+  .data-table .ratio-big, .data-table .exp-big { font-size: 24px; }
+  .data-table .prob-num { font-size: 23px; }
+  .data-table .price-line { flex-wrap: wrap; white-space: normal; row-gap: 4px; }
+  .data-table .range-wrap, .data-table .dist-wrap, .data-table .prob-wrap, .data-table .exp-wrap { min-width: 0; width: 100%; }
+  .data-table .range-nums { font-size: 13px; }
+  .data-table .stability-row { flex-wrap: wrap; row-gap: 4px; }
+  .data-table .cell-sub, .data-table .prob-cap, .data-table .dir-sub, .data-table .exp-sub { font-size: 10.5px; white-space: normal; }
+  .data-table .row-actions { gap: 1px; }
+  .data-table .star-btn, .data-table .compare-btn { width: 30px; height: 30px; }
+}
+@media (max-width: 720px) {
+  .data-table tbody { padding: 10px 10px 2px; gap: 9px; }
+  .data-table tbody tr { padding: 11px 11px 7px; column-gap: 10px; }
+  .data-table tbody td.col-item-cell { padding-right: 62px !important; }
+  .data-table .dist-legend { gap: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
