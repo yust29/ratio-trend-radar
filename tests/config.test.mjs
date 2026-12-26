@@ -10,7 +10,7 @@ test('normalizeSettings clamps and validates unsafe inputs', () => {
   assert.equal(s.exitMode, 'buy');
   assert.equal(s.buyPlatform, 'auto');
   assert.equal(s.cooldownDays, 1);
-  assert.equal(s.topN, 50);
+  assert.equal(s.topN, 200);
   assert.equal(s.tolerancePct, 5);
   assert.equal(s.turnoverMin, 0);
   assert.equal(s.minPrice, 0);
@@ -28,7 +28,8 @@ test('defaults are sensible and request estimate matches 2 series per item', () 
   assert.equal(estimateRequestCount({ topN: 24 }), 1 + 48);
   assert.equal(estimateRequestCount({ topN: 50 }), 1 + 100);
   assert.equal(estimateRequestCount({}), 1 + 100, 'default full leaderboard');
-  assert.equal(estimateRequestCount({ topN: 60 }), 1 + 50 * 2, 'topN is clamped to 50');
+  assert.equal(estimateRequestCount({ topN: 60 }), 2 + 60 * 2, 'Top 60 spans two leaderboard pages');
+  assert.equal(estimateRequestCount({ topN: 999 }), 4 + 200 * 2, 'topN is clamped to 200');
 });
 
 test('fingerprint ignores irrelevant fields and reflects forecast-relevant changes', () => {

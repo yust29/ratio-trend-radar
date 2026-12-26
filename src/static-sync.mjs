@@ -24,16 +24,11 @@ const log = (...a) => console.log(...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function readConfig() {
-  let raw = {};
-  if (process.env.SYNC_CFG) {
-    try { raw = JSON.parse(process.env.SYNC_CFG); } catch { throw new Error('SYNC_CFG 不是有效 JSON'); }
-  }
-  // The base universe is fixed: Steam 挂底价, daily turnover >= 20, minimum price >= 5.
-  // The repository variable may only change page-side model defaults (cooldown/tolerance/TopN/platform).
+  // Static edition defaults: show and analyse the entire 200-item candidate pool.
+  // All page filters and model settings remain adjustable in the browser.
   return normalizeSettings({
-    cooldownDays: raw.cooldownDays ?? 7, tolerancePct: raw.tolerancePct ?? 1,
-    topN: raw.topN ?? 50, buyPlatform: raw.buyPlatform ?? 'auto',
-    exitMode: 'sell', turnoverMin: 20, minPrice: 5, maxPrice: 1000000, keyword: '', autoSyncMinutes: 0,
+    cooldownDays: 7, tolerancePct: 1, topN: 200, buyPlatform: 'auto',
+    exitMode: 'sell', turnoverMin: 0, minPrice: 0, maxPrice: 1000000, keyword: '', autoSyncMinutes: 0,
   });
 }
 

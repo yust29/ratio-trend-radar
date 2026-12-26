@@ -3,7 +3,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   exitMode: 'buy',        // buy = Steam 丢求购 (highest buy order); sell = Steam 挂底价 (lowest listing)
   cooldownDays: 7,        // horizon in calendar days
   buyPlatform: 'auto',    // auto | BUFF | YYYP
-  topN: 50,               // number of CSQAQ exchange items to analyse (8..50); full leaderboard by default
+  topN: 50,               // number of CSQAQ exchange items to analyse (8..200); static pool uses 200
   tolerancePct: 1.0,      // ± band that counts as "基本维持" in ratio terms
   turnoverMin: 10,        // CSQAQ daily turnover filter
   minPrice: 1,
@@ -23,7 +23,7 @@ export function normalizeSettings(input = {}) {
   const exitMode = ['buy', 'sell'].includes(base.exitMode) ? base.exitMode : 'buy';
   const buyPlatform = ['auto', 'BUFF', 'YYYP'].includes(base.buyPlatform) ? base.buyPlatform : 'auto';
   const cooldownDays = Math.min(30, Math.max(1, toInt(base.cooldownDays, 7)));
-  const topN = Math.min(50, Math.max(8, toInt(base.topN, 50)));
+  const topN = Math.min(200, Math.max(8, toInt(base.topN, 50)));
   const tolerancePct = Math.min(5, Math.max(0, Math.round(toNum(base.tolerancePct, 1) * 100) / 100));
   const turnoverMin = Math.min(10_000_000, Math.max(0, Math.round(toNum(base.turnoverMin, 10))));
   let minPrice = Math.max(0, toNum(base.minPrice, 1));

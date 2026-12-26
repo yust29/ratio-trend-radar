@@ -4,6 +4,7 @@ import { selectPoolItems, analyzeStaticSelection } from './static-core.mjs';
 
 let baseUrl = '';
 const historyCache = new Map();
+let poolCache = null;
 
 async function getJson(rel) {
   const res = await fetch(new URL(rel, baseUrl).href, { cache: 'force-cache' });
@@ -29,16 +30,11 @@ self.onmessage = async (event) => {
   const started = Date.now();
   try {
     baseUrl = msg.baseUrl;
-    const pool = await getJson('data/pool.json');
+    const pool = poolCache || (poolCache = await getJson('data/pool.json'));
     const incoming = msg.config || {};
-    // The exported base pool is already queried with these fixed conditions; clamp again
-    // so a stale localStorage entry cannot pretend the page can widen the pool.
-    const config = {
-      ...incoming,
-      exitMode: 'sell',
-      turnoverMin: Math.max(20, Number(incoming.turnoverMin) || 0),
-      minPrice: Math.max(5, Number(incoming.minPrice) || 0),
-    };
+    // The base pool was already fetched with turnover>=20 and min price>=5 by the API.
+    // The page defaults to no extra filter and may narrow further; exit mode is freely selectable.
+    const config = { ...incoming };
     const selected = selectPoolItems(pool.items || [], config);
     if (!selected.length) throw new Error('当前筛选条件下候选池里没有可用标的，请放宽价格、成交、关键词或平台条件。');
     await mapLimit(selected.map(({ quote }) => Number(quote.itemId)), 6, async (id) => {

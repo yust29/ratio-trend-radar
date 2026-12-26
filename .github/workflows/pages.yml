@@ -63,10 +63,6 @@ jobs:
           CSQAQ_HISTORY_TTL_MINUTES: '1440'
           CSQAQ_AUTO_BIND_IP: '1'
           STATIC_POOL_SIZE: '200'
-          # Optional repository variable: only page-side model defaults
-          # (cooldownDays, tolerancePct, topN, buyPlatform). Base pool filters are fixed in
-          # static-sync.mjs: Steam 挂底价 (sort_by=0), turnover>=20, min_price>=5.
-          SYNC_CFG: ${{ vars.CSQAQ_SYNC_CONFIG }}
         run: node src/static-sync.mjs
 
       - name: Configure GitHub Pages
