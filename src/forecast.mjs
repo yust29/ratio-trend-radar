@@ -525,7 +525,7 @@ export function analyzeRecords(records, config, opts = {}) {
   const trainCurrentAll = samples.filter((s) => s.end <= now + 1);
   const currentItemSeen = new Set(trainCurrentAll.map((s) => s.itemId));
   const forecasts = new Map();
-  const modelVersion = 'radar-v4';
+  const modelVersion = 'radar-v1';
 
   for (const ds of datasets) {
     const pts = ds.points;
@@ -675,7 +675,7 @@ export function analyzeRecords(records, config, opts = {}) {
 }
 
 export const MODEL_META = {
-  version: 'radar-v4',
+  version: 'radar-v1',
   horizonDefaultDays: 7,
   feeRate: FEE_RATE,
   feeMin: FEE_MIN,

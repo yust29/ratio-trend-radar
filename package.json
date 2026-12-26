@@ -1,6 +1,6 @@
 {
   "name": "csqaq-radar",
-  "version": "4.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "CSQAQ 官方 API 挂刀行情 + 0.869 到手折算口径 · 7 天预期比例、稳定度与冷却期概率预测看板（本地完整版 + GitHub Pages 静态快照）",

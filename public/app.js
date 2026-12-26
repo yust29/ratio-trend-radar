@@ -733,7 +733,7 @@
     const ib = f.itemBacktest;
     const g = detail.run?.stats?.backtest;
     const ibSkillCls = ib && ib.brierSkill > 0.02 ? 'good' : ib && ib.brierSkill < 0 ? 'bad' : '';
-    return `<div class="detail-section"><div class="section-head"><h3>概率是怎么来的</h3><span class="mini-note">模型 radar-v4 · 本地计算</span></div>
+    return `<div class="detail-section"><div class="section-head"><h3>概率是怎么来的</h3><span class="mini-note">模型 radar-v1 · 本地计算</span></div>
       <div class="insight-grid">
         <div class="insight-card"><div class="insight-k">三模型集成 <span>原始概率 → 校准</span></div>${models}<div class="calib-line">Platt 校准：<b>a=${Number(cal.a ?? 0.85).toFixed(2)}</b>，<b>b=${Number(cal.b ?? 0).toFixed(2)}</b> ${cal.applied ? '（由本轮回测外样本拟合）' : '（回测对不足 60，使用固定温度 0.85）'} → 最终维持或更好 <b>${fmtPct(f.probabilities.stayOrBetter, 1)}</b>。</div></div>
         <div class="insight-card"><div class="insight-k">Walk-forward 回测 <span>仅外样本</span></div>
