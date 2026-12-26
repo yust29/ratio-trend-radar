@@ -59,7 +59,9 @@ async function fetchPool(api, config) {
     // Deliberately unfiltered: the page-level filters are applied in the browser.
     const rows = await api.exchangeList({
       page_index: page, res: 0, platforms: 'BUFF-YYYP', sort_by: sortBy,
-      text: '', turnover: 0, min_price: 0.01, max_price: 1000000,
+      // Keep the API's normal minimum price (¥1). Asking for sub-¥1 items fills the whole
+      // ranking with 0.03-yuan stickers that the page-level price filter would exclude anyway.
+      text: '', turnover: 0, min_price: 1, max_price: 1000000,
     });
     if (!Array.isArray(rows) || !rows.length) break;
     for (const row of rows) {
@@ -143,14 +145,18 @@ async function main() {
   const { quotes, sortBy, rankedBy } = await fetchPool(api, config);
   log(`已获取候选池 ${quotes.length} / ${POOL_SIZE} 只（排序：${rankedBy === 'steam_buy' ? 'Steam 丢求购' : 'Steam 挂底价'}）。`);
 
+  // Select the default display set BEFORE fetching histories so a bad default filter
+  // configuration fails in seconds instead of after hundreds of chart requests.
+  const selected = selectPoolItems(quotes, config);
+  if (!selected.length) throw new Error('默认筛选条件下候选池里没有可用标的，请检查仓库 Variable CSQAQ_SYNC_CONFIG 中的价格/成交/关键词条件。');
+  log(`默认参数下选中 ${selected.length} / ${quotes.length} 只，开始拉取/缓存候选池历史…`);
+
   const cache = loadCache();
   const hist = await fetchHistories(api, quotes, cache, startedMs);
   saveCache(cache, new Set(quotes.map((q) => q.itemId)));
 
   const poolItems = quotes;
-  const selected = selectPoolItems(poolItems, config);
-  if (!selected.length) throw new Error('默认筛选条件下候选池里没有可用标的，请检查 SYNC_CFG 或候选池数据。');
-  log(`默认参数下选中 ${selected.length} / ${poolItems.length} 只，开始预计算预测…`);
+  log(`历史就绪，开始预计算默认预测（${selected.length} / ${poolItems.length} 只）…`);
   const result = analyzeStaticSelection(selected, hist.byItem, config, startedMs);
 
   const finishedAt = new Date().toISOString();
@@ -197,5 +203,10 @@ async function main() {
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  main().catch((e) => { console.error('静态同步失败：' + (e?.message || e)); process.exit(1); });
+  main().catch((e) => {
+    const msg = String(e?.message || e).replace(/[\r\n]+/g, ' ').replace(/%/g, '%25');
+    console.error('静态同步失败：' + msg);
+    console.error('::error::静态同步失败：' + msg);
+    process.exit(1);
+  });
 }
