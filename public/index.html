@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>挂刀雷达 · CSQAQ 冷却期比例预测</title>
+  <meta name="description" content="从 CSQAQ 挂刀行情读取饰品实时价差，结合三年历史走势与滚动回测，预测冷却结束时挂刀比例改善、维持或走弱的概率。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1513'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%23ffb454' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='10' fill='none' stroke='%235fe3ad' stroke-width='2'/%3E%3Cpath d='M32 32 L48 20' stroke='%23ffb454' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='32' r='3' fill='%23edf5f0'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- Icon sprite (hand-drawn minimal set, no external icon font needed) -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M4 12h3M11 12h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="15" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a1 1 0 0 0-1-1.3A9.8 9.8 0 1 0 21.3 15.5a1 1 0 0 0-1.3-1Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17.2l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3.2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+    <symbol id="i-compare" viewBox="0 0 24 24"><rect x="3.5" y="5" width="7.2" height="14" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="13.3" y="5" width="7.2" height="14" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M11 9.5l1-1 1 1M11 14.5l1 1 1-1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6M12 7.2v.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 3.5L22 20H2L12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9.5v5M12 17.3v.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2.8l1.8 6.1 6.1 1.8-6.1 1.8L12 18.6l-1.8-6.1-6.1-1.8 6.1-1.8L12 2.8Z" fill="currentColor"/><path d="M19 16l.8 2.3L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.7L19 16Z" fill="currentColor" opacity=".65"/></symbol>
+    <symbol id="i-radar-logo" viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" fill="rgba(255,180,84,.08)" stroke="currentColor" stroke-width="1.6" opacity=".45"/><circle cx="24" cy="24" r="13" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".35"/><circle cx="24" cy="24" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".65"/><path d="M24 24L37.5 13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="24" cy="24" r="2.6" fill="currentColor"/><circle cx="33" cy="30" r="1.8" fill="#5fe3ad"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-inner wrap">
+      <a class="brand" href="/" aria-label="挂刀雷达 首页">
+        <span class="brand-mark"><svg viewBox="0 0 48 48" class="icon"><use href="#i-radar-logo"></use></svg></span>
+        <span class="brand-text"><strong>挂刀雷达</strong><small>CSQAQ EXCHANGE RADAR</small></span>
+      </a>
+      <div class="top-actions">
+        <span class="source-pill" title="通过 CSQAQ 官方开放 API（api.csqaq.com）读取挂刀行情与三年日线，Token 仅保存在本机服务端"><span class="live-dot"></span>CSQAQ 官方 API</span>
+        <button class="icon-btn" id="themeBtn" type="button" aria-label="切换深浅色主题" title="切换主题"><svg class="icon"><use href="#i-moon"></use></svg></button>
+        <a class="btn ghost" id="tutorialBtn" href="tutorial.html" title="使用与自部署教程"><svg class="icon"><use href="#i-info"></use></svg><span>使用教程</span></a>
+        <button class="btn ghost" id="settingsBtn" type="button"><svg class="icon"><use href="#i-settings"></use></svg><span>预测参数</span></button>
+        <button class="btn primary" id="syncBtn" type="button"><svg class="icon"><use href="#i-refresh"></use></svg><span id="syncBtnText">同步最新行情</span></button>
+      </div>
+    </div>
+    <div class="topbar-progress" aria-hidden="true"><div id="progressBar"></div></div>
+  </header>
+
+  <div class="static-banner" id="staticBanner" hidden>
+    <div class="wrap static-banner-inner">
+      <svg class="icon"><use href="#i-info"></use></svg>
+      <span id="staticBannerText">GitHub Pages 静态快照</span>
+      <a href="tutorial.html">使用与自部署教程 →</a>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-line"></span>COOLDOWN FORECAST <span class="dot">·</span> 冷却期概率预测</div>
+        <h1>冷却结束时，<span class="hl">挂刀比例</span><br>还能守住吗？</h1>
+        <p>通过 <a href="https://docs.csqaq.com/" target="_blank" rel="noopener noreferrer">CSQAQ 官方开放 API</a>读取挂刀行情与实时价差，结合三年日线走势做相似行情类比与滚动回测。在买入成本已经锁定的前提下，估算冷却结束时比例<span class="txt-good">改善（下降）</span>、<span class="txt-flat">基本维持</span>或<span class="txt-bad">走弱（上升）</span>的概率。</p>
+        <div class="hero-chips" id="heroChips"></div>
+      </div>
+      <div class="hero-side">
+        <div class="radar" aria-hidden="true">
+          <div class="radar-ring ring-1"></div>
+          <div class="radar-ring ring-2"></div>
+          <div class="radar-ring ring-3"></div>
+          <div class="radar-sweep"></div>
+          <div class="radar-axis axis-x"></div>
+          <div class="radar-axis axis-y"></div>
+          <span class="radar-blip blip-1"></span>
+          <span class="radar-blip blip-2"></span>
+          <span class="radar-blip blip-3"></span>
+          <span class="radar-core"></span>
+        </div>
+        <div class="hero-sync">
+          <span class="live-dot" id="heroLiveDot"></span>
+          <div><div class="hero-sync-main" id="lastSyncText">尚未同步</div><div class="hero-sync-sub" id="lastSyncSub">点击右上角按钮获取挂刀行情</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stat-grid" id="statGrid" aria-label="本次预测概览"></section>
+
+    <div class="definition">
+      <span class="definition-icon">ƒ</span>
+      <div><strong>持仓口径</strong>　挂刀比例 = 平台买入价 ÷（Steam 出手价 × <b>0.869</b>）——按 CSQAQ 数据说明的 Steam 到手折算系数计算。<b>比例越低越划算</b>。买入后成本已经锁定，所以冷却期的比例变化只取决于 Steam 出手价：<span class="txt-good">价格上涨 → 比例下降（改善）</span>，<span class="txt-bad">价格下跌 → 比例上升（走弱）</span>。</div>
+    </div>
+
+    <section class="panel decision-panel" id="decisionPanel" aria-label="7天预期比例决策视图">
+      <div class="decision-head">
+        <div class="decision-head-copy">
+          <div class="eyebrow"><span class="eyebrow-line"></span>7-DAY EXPECTED RATIO <span class="dot">·</span> 决策视图</div>
+          <h2>当前比例一般但稳，还是优秀但不稳？</h2>
+          <p>横轴 = 当前比例，纵轴 = <b>7 天预期比例</b>（三模型集成分布的 5% 截尾均值，越低越划算）。虚线下方代表预期比现在更优，虚线上方代表预期变差。圆点颜色 = “基本维持”概率：<span class="txt-good">稳定 ≥ 30%</span>、<span class="txt-flat">中等 18–30%</span>、<span class="txt-bad">波动大 &lt; 18%</span>。点击任意点或右侧标的查看详情；点行尾对比图标可把两个标的放在一起逐项比较。</p>
+        </div>
+        <div class="decision-legend" aria-label="稳定度图例">
+          <span><i class="dot-stable"></i>稳定</span><span><i class="dot-medium"></i>中等</span><span><i class="dot-volatile"></i>波动大</span>
+        </div>
+      </div>
+      <div class="decision-body">
+        <div class="decision-chart-card">
+          <div id="decisionChart" class="decision-chart"></div>
+          <div class="decision-chart-empty" id="decisionChartEmpty" hidden>同步数据后，这里会显示每个标的的“当前比例 → 7 天预期比例”分布。</div>
+        </div>
+        <aside class="decision-side">
+          <div class="decision-side-block">
+            <div class="decision-side-head"><span>7 天预期比例最低</span><small>截尾均值 · 越低越好</small></div>
+            <div class="decision-list" id="decisionBestExpected"></div>
+          </div>
+          <div class="decision-side-block">
+            <div class="decision-side-head"><span>最稳候选</span><small>基本维持概率 · 越高越稳</small></div>
+            <div class="decision-list" id="decisionBestStable"></div>
+          </div>
+          <div class="decision-tip"><b>怎么选：</b>想少操心，优先绿色/黄色且“预期变化”接近 0 或为负的；想博更低比例，再看预期比例低、但能接受红色波动大与走弱概率高的。当前比例只是起点，7 天预期比例 + 稳定度才是结果。</div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="panel table-panel" aria-label="挂刀机会与概率预测">
+      <div class="toolbar">
+        <div class="tabs" role="tablist" aria-label="机会筛选">
+          <button class="tab active" role="tab" data-tab="all" type="button" aria-selected="true">全部机会<span class="tab-count" id="countAll">0</span></button>
+          <button class="tab" role="tab" data-tab="picks" type="button" aria-selected="false">优选信号<span class="tab-count" id="countPicks">0</span></button>
+          <button class="tab" role="tab" data-tab="watch" type="button" aria-selected="false">自选<span class="tab-count" id="countWatch">0</span></button>
+        </div>
+        <div class="toolbar-right">
+          <label class="search-box"><svg class="icon"><use href="#i-search"></use></svg><input id="searchInput" type="search" placeholder="搜索饰品名称" autocomplete="off" aria-label="搜索饰品名称"></label>
+          <label class="select-box"><span class="sr-only">排序</span><select id="sortSelect" aria-label="排序方式">
+            <option value="stay_desc">维持或更好 · 从高到低</option>
+            <option value="expected_asc">7 天预期比例 · 从低到高</option>
+            <option value="stable_desc">稳定度（基本维持概率）· 从高到低</option>
+            <option value="improve_desc">改善概率 · 从高到低</option>
+            <option value="ratio_asc">当前比例 · 从低到高</option>
+            <option value="range_asc">80% 区间相对宽度 · 从窄到宽</option>
+            <option value="turnover_desc">日成交 · 从高到低</option>
+            <option value="confidence_desc">置信度优先</option>
+          </select><svg class="icon select-chevron"><use href="#i-chevron"></use></svg></label>
+        </div>
+      </div>
+      <div class="risk-filter-bar" id="riskFilterBar" hidden>
+        <div class="risk-filter-title"><svg class="icon"><use href="#i-info"></use></svg>风险筛选 <span>· 仅影响看板展示，不重新同步、不改模型</span></div>
+        <label class="risk-filter-toggle" title="Steam 在售价相对求购价高出 30% 以上（Steam 价差 > 30%）；勾选后从表格、决策视图与对比候选中排除">
+          <input type="checkbox" id="excludeWideSpread"><span class="box"><svg class="icon"><use href="#i-check"></use></svg></span>
+          <span>排除 Steam价差大</span><span class="risk-filter-count" id="cntWideSpread">0</span>
+        </label>
+        <label class="risk-filter-toggle" title="当前 20 个交易日已实现日波动率高于 8%（波动极高）；勾选后从表格、决策视图与对比候选中排除">
+          <input type="checkbox" id="excludeHighVolatility"><span class="box"><svg class="icon"><use href="#i-check"></use></svg></span>
+          <span>排除 波动极高</span><span class="risk-filter-count" id="cntHighVolatility">0</span>
+        </label>
+        <button type="button" class="risk-filter-reset" id="riskFilterReset" hidden>清除筛选</button>
+        <span class="risk-filter-result" id="riskFilterResult"></span>
+      </div>
+      <div class="sync-banner" id="syncBanner" hidden><span class="spinner"></span><span id="syncBannerText"></span></div>
+      <div class="table-scroll">
+        <table class="data-table" id="itemsTable">
+          <thead>
+            <tr>
+              <th class="col-item">标的</th>
+              <th>当前比例</th>
+              <th>7 天预期比例</th>
+              <th>平台买入 → Steam 出手</th>
+              <th>日成交</th>
+              <th>维持或更好</th>
+              <th>改善 / 维持 / 走弱</th>
+              <th>比例区间 <span class="th-sub">80%</span> / 稳定度</th>
+              <th>方向</th>
+              <th>置信度</th>
+              <th class="col-star"><span class="sr-only">自选 / 对比</span></th>
+            </tr>
+          </thead>
+          <tbody id="itemsBody"></tbody>
+        </table>
+      </div>
+      <div class="empty-state" id="tableEmpty" hidden></div>
+      <div class="table-foot">
+        <span id="tableFootText"></span>
+        <span class="table-foot-note"><svg class="icon"><use href="#i-info"></use></svg>概率是统计估计，不是收益承诺；务必结合流动性、价差与风险标签判断。</span>
+      </div>
+    </section>
+
+    <section class="method-grid" aria-label="方法与口径说明">
+      <article class="method-card">
+        <div class="method-num">01</div>
+        <div class="method-kicker">THE RATIO</div>
+        <h3>“挂刀比例”怎么读</h3>
+        <p>比例 <b>0.72</b> 表示花 ¥72 买到约 ¥100 的 Steam 余额，也就是常说的 7.2 折。比例下降 = 同样成本换到更多余额，更划算；比例上升 = 换到的余额变少，走弱。</p>
+        <div class="formula">R<sub>t+H</sub> = B<sub>0</sub> ÷ (0.869 · S<sub>t+H</sub>)</div>
+      </article>
+      <article class="method-card">
+        <div class="method-num">02</div>
+        <div class="method-kicker">THE MODEL</div>
+        <h3>三种视角，一次校准</h3>
+        <p>① 在同步到的标的中找与当前形态最像的历史日子（短中期动量、波动、回撤、相对平台折价）；② 该标的自身 H 日收益的加权历史分布；③ 按当前波动匹配的历史收益分布。三者加权后，用 Walk-forward 外样本做 Platt 校准。</p>
+        <div class="method-tags"><span>面板 kNN</span><span>无条件经验分布</span><span>波动率匹配</span><span>Walk-forward</span></div>
+      </article>
+      <article class="method-card">
+        <div class="method-num">03</div>
+        <div class="method-kicker">THE CAVEAT</div>
+        <h3>模型不预测的部分</h3>
+        <p>它只估计“冷却结束那一刻的价格分布”，不保证能成交：Steam 求购深度、挂底价排队、平台提现费、成交等待、账号风控与政策变化都不在概率里。看到“低流动性 / 高波动 / 价差大”标签时，请把概率当作粗略参考。</p>
+        <button class="text-link" type="button" id="howItWorksBtn">查看完整计算口径 <svg class="icon"><use href="#i-arrow-right"></use></svg></button>
+      </article>
+    </section>
+
+    <footer class="footer">
+      <div><strong>挂刀雷达</strong> · 本地运行 · 数据来自 <a href="https://docs.csqaq.com/" target="_blank" rel="noopener noreferrer">CSQAQ 官方开放 API</a></div>
+      <div class="footer-dim">仅供研究参考，不构成投资建议。饰品价格波动剧烈，历史表现不代表未来。</div>
+    </footer>
+  </main>
+
+  <!-- Detail drawer -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true" aria-label="标的详情">
+    <div class="drawer-head">
+      <div class="drawer-head-left"><span class="drawer-kicker">FORECAST REPORT</span><span class="drawer-title" id="drawerTitle">标的详情</span></div>
+      <button class="icon-btn" id="drawerClose" type="button" aria-label="关闭详情"><svg class="icon"><use href="#i-close"></use></svg></button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <!-- Settings modal -->
+  <div class="modal-overlay" id="settingsModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head">
+        <div><div class="eyebrow">SYNC &amp; FORECAST SETTINGS</div><h2 id="settingsTitle">同步与预测参数</h2></div>
+        <button class="icon-btn" id="settingsClose" type="button" aria-label="关闭参数设置"><svg class="icon"><use href="#i-close"></use></svg></button>
+      </div>
+      <form class="modal-body" id="settingsForm" novalidate>
+        <section class="form-section">
+          <div class="form-label">Steam 出手方案</div>
+          <div class="choice-grid two">
+            <label class="choice"><input type="radio" name="exitMode" value="buy"><span><b>Steam 丢求购 <em>推荐</em></b><small>按 Steam 最高求购价快速成交，价格即买一价；与 CSQAQ 默认榜单一致。</small></span></label>
+            <label class="choice"><input type="radio" name="exitMode" value="sell"><span><b>Steam 挂底价</b><small>按 Steam 最低在售价排队，可能等成交；更适合有耐心的挂单。</small></span></label>
+          </div>
+        </section>
+        <section class="form-section form-row three">
+          <div>
+            <div class="form-label">冷却天数 <span class="form-hint">H 天</span></div>
+            <div class="input-with-suffix"><input type="number" id="cooldownDays" name="cooldownDays" min="1" max="30" step="1" required><span>天</span></div>
+            <div class="preset-chips" data-preset-for="cooldownDays"><button type="button" data-value="5">5</button><button type="button" data-value="7" class="is-preset-active">7</button><button type="button" data-value="10">10</button><button type="button" data-value="14">14</button></div>
+            <div class="form-help">CS2 新获得饰品通常有 7 天市场冷却；可调 1–30 天做情景分析。</div>
+          </div>
+          <div>
+            <div class="form-label">维持容忍带 <span class="form-hint">±%</span></div>
+            <div class="input-with-suffix"><span>±</span><input type="number" id="tolerancePct" name="tolerancePct" min="0" max="5" step="0.1" required><span>%</span></div>
+            <div class="preset-chips" data-preset-for="tolerancePct"><button type="button" data-value="0.5">0.5%</button><button type="button" data-value="1" class="is-preset-active">1%</button><button type="button" data-value="2">2%</button></div>
+            <div class="form-help">比例落在当前比例 ± 该范围内，记为“基本维持”。0 表示严格不高于当前比例。</div>
+          </div>
+          <div>
+            <div class="form-label">分析标的数量</div>
+            <label class="select-box full"><select id="topN" name="topN" aria-label="分析标的数量"><option value="12">Top 12 · 轻量</option><option value="16">Top 16</option><option value="20">Top 20</option><option value="24">Top 24 · 快速</option><option value="32">Top 32</option><option value="40">Top 40</option><option value="50" selected>Top 50 · 完整榜单（推荐）</option></select><svg class="icon select-chevron"><use href="#i-chevron"></use></svg></label>
+            <div class="form-help" id="requestEstimate">首次约 101 次 CSQAQ 请求</div>
+            <div class="form-help form-help-warm">官方 API 限速 1 次/秒；首次拉取 Top 50 约 2–6 分钟（视 API 响应速度），日线 4 小时内复用本地缓存，实时价每次刷新。</div>
+          </div>
+        </section>
+        <section class="form-section">
+          <div class="form-label">买入平台偏好</div>
+          <div class="seg-options" id="buyPlatformOptions">
+            <label><input type="radio" name="buyPlatform" value="auto"><span>自动选低价 <small>BUFF 与悠悠有品取低者</small></span></label>
+            <label><input type="radio" name="buyPlatform" value="BUFF"><span>仅 BUFF</span></label>
+            <label><input type="radio" name="buyPlatform" value="YYYP"><span>仅悠悠有品</span></label>
+          </div>
+        </section>
+        <section class="form-section form-row four">
+          <div><div class="form-label">日成交量下限</div><div class="input-with-suffix"><span>≥</span><input type="number" id="turnoverMin" name="turnoverMin" min="0" step="1"><span>件</span></div></div>
+          <div><div class="form-label">最低价格</div><div class="input-with-suffix"><span>¥</span><input type="number" id="minPrice" name="minPrice" min="0" step="1"></div></div>
+          <div><div class="form-label">最高价格</div><div class="input-with-suffix"><span>¥</span><input type="number" id="maxPrice" name="maxPrice" min="0" step="10"></div></div>
+          <div><div class="form-label">饰品关键词 <span class="form-hint">可选</span></div><input class="text-input" type="text" id="keyword" name="keyword" maxlength="60" placeholder="留空 = 全站挂刀榜"></div>
+        </section>
+        <div class="form-note"><svg class="icon"><use href="#i-info"></use></svg><span>筛选条件会直接传给 CSQAQ 挂刀行情接口；关键词示例：<code>AK-47 | 红线</code>。修改参数并保存后会立即重新同步，新参数在同步成功后才生效。</span></div>
+        <section class="form-section auto-sync-row">
+          <label class="switch-label"><input type="checkbox" id="autoSyncEnabled"><span class="switch"><i></i></span><span><b>定时自动同步</b><small>看板服务保持运行时，按间隔抓取最新行情并重算概率。</small></span></label>
+          <label class="select-box compact"><select id="autoSyncMinutes" aria-label="自动同步间隔"><option value="30">每 30 分钟</option><option value="60">每 60 分钟</option><option value="120">每 2 小时</option><option value="240">每 4 小时</option></select><svg class="icon select-chevron"><use href="#i-chevron"></use></svg></label>
+        </section>
+      </form>
+      <div class="modal-foot">
+        <button class="btn ghost" id="settingsCancel" type="button">取消</button>
+        <button class="btn primary" id="settingsSave" type="button"><svg class="icon"><use href="#i-spark"></use></svg>保存并立即同步</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Method info modal -->
+  <div class="modal-overlay" id="methodModal" hidden>
+    <div class="modal-card method-modal" role="dialog" aria-modal="true" aria-labelledby="methodTitle">
+      <div class="modal-head">
+        <div><div class="eyebrow">METHODOLOGY · 计算口径</div><h2 id="methodTitle">概率是怎么算出来的</h2></div>
+        <button class="icon-btn" id="methodClose" type="button" aria-label="关闭口径说明"><svg class="icon"><use href="#i-close"></use></svg></button>
+      </div>
+      <div class="modal-body method-body">
+        <h3>1. 挂刀比例与手续费</h3>
+        <p>按 CSQAQ 数据说明（<a href="https://docs.csqaq.com/doc-4589773" target="_blank" rel="noopener noreferrer">数据说明</a>）：<code>Steam 求购/在售挂刀 = 平台最低价 ÷ (Steam 价格 × 0.869)</code>。因此本工具统一使用 <code>到手余额 = Steam 价格 × 0.869</code>，<code>比例 = 平台买入价 ÷ (Steam 出手价 × 0.869)</code>；0.869 为 CSQAQ 给出的折算系数（约等于 13.1% 手续费等效），不额外叠加最低手续费。比例越低，说明同样的人民币成本能换到越多 Steam 余额。</p>
+        <p class="small-note" style="margin-top:6px">口径说明：CSQAQ 数据说明对 Steam 求购与在售使用同一个 0.869 系数，所以本工具的当前比例、改善/走弱阈值、区间比例、排序与回测全部与该口径一致；平台提现费仍不在该公式内。</p>
+        <h3>2. 持仓口径（本工具主口径）</h3>
+        <p>你以 B<sub>0</sub> 买入后，冷却 H 天内无法转手；到第 H 天卖出时，实际比例是 <code>B<sub>0</sub> ÷ 到手余额(S<sub>H</sub>)</code>，其中 S<sub>H</sub> 是 Steam 出手价。因此主预测只建模 Steam 出手价的 H 日对数收益分布。设容忍带为 ±δ，则：</p>
+        <ul><li><b>改善</b>：比例 &lt; R<sub>0</sub>(1−δ)（Steam 价格明显上涨）；</li><li><b>基本维持</b>：比例在 R<sub>0</sub>(1±δ) 内；</li><li><b>走弱</b>：比例 &gt; R<sub>0</sub>(1+δ)（Steam 价格明显下跌）；</li><li><b>维持或更好</b> = 改善 + 基本维持 = 概率 P(比例 ≤ R<sub>0</sub>(1+δ))。</li><li><b>方向标签</b>：取改善、基本维持、走弱三者中概率最高的一档；若基本维持最高或并列，标为“区间震荡”。所以“维持或更好 65%”与“区间震荡”可以同时出现——因为其中 50% 是基本维持、16% 是改善、35% 是走弱。</li></ul>
+        <h3>3. 三模型集成</h3>
+        <ul>
+          <li><b>相似行情类比（面板 kNN，默认权重 65%）</b>：把每个历史日转换成 5 维标准化形态：5 日、20 日动量，20 日波动率，距 90 日高点的回撤，以及“Steam 到手余额 ÷ 平台买入价”相对自身 60 日均值的偏离。在全部同步标的中找距离最近的 200 个历史日，按时间衰减与距离核加权，统计其后续 H 日收益超过目标阈值的比例。收益会先除以前一日的 20 日波动率√H，再与当前阈值比较，让不同波动水平的标的可比。</li>
+          <li><b>无条件历史分布（权重 22%）</b>：该标的自身所有历史 H 日收益，按 180 日半衰期加权，并做 Laplace 平滑。</li>
+          <li><b>波动率缩放经验分布（权重 13%）</b>：按历史日与当前 20 日波动率的接近程度（对数波动差的高斯核）再加权，时间半衰期 365 日。</li>
+        </ul>
+        <p>如果本次同步的面板标的少于 6 个（例如使用关键词只搜到少数饰品），kNN 权重会自动让位给后两种历史分布（68% / 32%）。</p>
+        <h3>4. 回测与校准</h3>
+        <p>对每个标的，取最近约 180 天、每隔 7–13 天挑一个评估日；每个评估日只使用“结果在当天已经揭晓”的历史样本训练模型，再用该日真实发生的 H 日收益检验。所有效果指标都是这种 Walk-forward 外样本结果。之后用一维 Platt 校准 <code>p' = σ(a·logit(p) + b)</code> 修正系统性过自信；校准参数带有向固定温度 0.85 收缩的 L2 正则，样本少于 60 对时不启用拟合，仅使用固定温度。</p>
+        <ul><li><b>Brier 分数</b>：预测概率与 0/1 结果均方误差，越低越好；</li><li><b>技能分</b>：1 − 模型 Brier ÷ 气候基准 Brier（用回测样本的基础频率一直预测的分数）。大于 0 才算比“无脑猜基础频率”好；</li><li><b>命中率</b>：以 50% 为界判断“维持或更好”是否发生的准确率；</li><li><b>ECE</b>：预测概率分箱后与真实频率的平均偏差。</li></ul>
+        <h3>5. 7 天预期比例与稳定度（决策核心）</h3>
+        <p><b>7 天预期比例</b>：对模型预测的完整收益分布（三模型集成，经校准）计算到期比例 <code>R<sub>H</sub> = R<sub>0</sub> · e<sup>−r<sub>H</sub></sup></code> 的期望，并在收益分布两侧各截去 5% 概率权重后取平均（<b>5% 截尾均值</b>）。它回答“现在买入，持有 H 天后大概能换到多少比例”；相比中位数，它会把尾部风险和收益纳入，因此当前比例极低但尾部风险大的饰品，预期比例往往明显高于当前比例。</p>
+        <ul>
+          <li><b>预期变化</b> = 预期比例 ÷ 当前比例 − 1；为负表示模型预期比例下降（更划算），为正表示预期比例上升（走弱）。</li>
+          <li><b>稳定度</b>：按“基本维持”概率分档——比例落在当前 ±δ 容忍带内的概率 ≥30% 记为<b>稳定</b>，18%–30% 为<b>中等</b>，&lt;18% 为<b>波动大</b>。它是描述性分档，不是额外校准过的概率。</li>
+          <li><b>80% 区间</b>仍展示 P10–P90 与相对宽度，用于衡量中间 80% 情形的离散程度。</li>
+          <li>看板散点图与对比弹窗把“当前比例 / 7 天预期比例 / 稳定度”放在同一视图，便于判断是买当前比例一般但稳定的，还是当前比例优秀但不稳定的。</li>
+        </ul>
+        <h3>6. 比例区间</h3>
+        <p>80% 区间取校准后预测分布的 10%、50%、90% 分位，并换算回比例。分位数只使用“自身历史分布 + 波动率匹配历史分布”两个原始收益分量，不使用按当前波动放大的 kNN 标准化分量——后者适合判断阈值附近的概率，但在刚经历单日暴涨、当前波动极高时，会把远端分位外推到不现实的幅度。</p>
+        <h3>7. “新买口径”参考</h3>
+        <p>另一个常见问题是：“如果我 H 天后才按当时价格重新买同款去挂刀，新挂刀比例会比今天更好吗？”详情页的“市场再定价”卡片用对齐后的平台价与 Steam 价历史直接统计 <code>R<sub>t+H</sub>/R<sub>t</sub></code>，按 180 日半衰期加权。它没有经过回测校准，只是历史经验，不能替代持仓口径。</p>
+        <h3>8. 模型不包含什么</h3>
+        <p>不包含成交概率和排队时间（挂底价时尤其重要）、Steam 求购盘深度被你的卖单打穿后的滑点、Steam 市场最低价与最高求购价的瞬时跳动、平台提现手续费、交易冷却/交易保护政策变化、账号风控与封禁、以及极端事件（更新、赛事、下架、大商砸盘）。历史相似不等于未来重复；概率高不等于不会亏，概率低也不等于一定亏。</p>
+        <h3>9. 数据口径</h3>
+        <p>当前价与成交量来自 CSQAQ 官方开放 API <code>POST /api/v1/info/exchange_detail</code>（挂刀行情，Steam 余额模式，res=0）；历史日线来自 <code>POST /api/v1/info/chart</code> 的 1095 天周期（Steam 平台 3；BUFF=1、悠悠有品=2 的出售价）。接口使用请求头 <code>ApiToken</code> 鉴权，官方限制单 IP 1 次/秒，本工具按约 1.05 秒/次串行请求。历史面板对齐后最多前向填充 10 天；若当日没有平台价，则该日不参与训练。当前价会替换/追加到日线末端作为预测起点。</p>
+      </div>
+      <div class="modal-foot"><button class="btn primary" id="methodDone" type="button">我知道了</button></div>
+    </div>
+  </div>
+
+  <!-- Floating compare bar -->
+  <div class="compare-bar" id="compareBar" hidden>
+    <div class="compare-bar-label"><svg class="icon"><use href="#i-compare"></use></svg>对比标的</div>
+    <div class="compare-bar-items" id="compareBarItems"></div>
+    <div class="compare-bar-actions">
+      <button class="btn ghost small" id="compareClearBtn" type="button">清空</button>
+      <button class="btn primary small" id="compareOpenBtn" type="button">再选 1 个</button>
+    </div>
+  </div>
+
+  <!-- Compare modal -->
+  <div class="modal-overlay" id="compareModal" hidden>
+    <div class="modal-card compare-modal" role="dialog" aria-modal="true" aria-labelledby="compareTitle">
+      <div class="modal-head">
+        <div><div class="eyebrow">SIDE-BY-SIDE <span class="dot">·</span> 7 天预期比例对比</div><h2 id="compareTitle">买稳定的一般，还是优秀但不稳？</h2></div>
+        <button class="icon-btn" id="compareClose" type="button" aria-label="关闭对比"><svg class="icon"><use href="#i-close"></use></svg></button>
+      </div>
+      <div class="modal-body" id="compareBody"></div>
+      <div class="modal-foot"><button class="btn ghost" id="compareClearFoot" type="button">清空选择</button><button class="btn primary" id="compareDone" type="button">关闭</button></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"><span class="toast-icon" id="toastIcon"></span><span id="toastText"></span></div>
+
+  <script src="/vendor/echarts.min.js"></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>

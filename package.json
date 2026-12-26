@@ -1,0 +1,18 @@
+{
+  "name": "csqaq-radar",
+  "version": "4.1.0",
+  "private": true,
+  "type": "module",
+  "description": "CSQAQ 官方 API 挂刀行情 + 0.869 到手折算口径 · 7 天预期比例、稳定度与冷却期概率预测看板（本地完整版 + GitHub Pages 静态快照）",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "sync": "node src/cli.mjs sync",
+    "status": "node src/cli.mjs status",
+    "export:static": "node src/static-export.mjs dist/pages",
+    "test": "node --test tests/forecast.test.mjs tests/config.test.mjs tests/db.test.mjs tests/csqaq-api.test.mjs tests/static-export.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {}
+}

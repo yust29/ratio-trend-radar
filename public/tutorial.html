@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>使用与自部署教程 · 挂刀雷达 GitHub Pages 版</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0b1210; --panel:#111b17; --panel2:#16221d; --line:#26362f; --text:#ecf4ef; --muted:#9eb2a7; --faint:#6f857a; --accent:#ffb454; --good:#5fe3ad; --bad:#ff6b6b; --blue:#7fb3ff; }
+    @media (prefers-color-scheme: light) { :root { color-scheme: light; --bg:#f7f5ef; --panel:#fffdf8; --panel2:#f1ede2; --line:#dfd8c8; --text:#1d2a23; --muted:#5f6f66; --faint:#8b968f; --accent:#c97710; --good:#188b63; --bad:#c33c3c; --blue:#2f6bc4; } }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif; line-height:1.8; }
+    a { color:var(--accent); }
+    .wrap { max-width:920px; margin:0 auto; padding:0 20px; }
+    header { border-bottom:1px solid var(--line); background:color-mix(in srgb, var(--panel) 88%, transparent); }
+    .head { display:flex; align-items:center; justify-content:space-between; gap:14px; min-height:64px; flex-wrap:wrap; }
+    .brand { color:var(--text); text-decoration:none; font-weight:750; letter-spacing:-.01em; }
+    .brand small { display:block; color:var(--faint); font-weight:500; font-size:10px; letter-spacing:.12em; }
+    .back { display:inline-flex; align-items:center; gap:6px; text-decoration:none; border:1px solid var(--line); border-radius:10px; padding:7px 11px; font-size:13px; }
+    main { padding:34px 0 70px; }
+    h1 { font-size:clamp(26px,4vw,38px); line-height:1.25; margin:0 0 10px; letter-spacing:-.025em; }
+    .lead { color:var(--muted); margin:0 0 12px; font-size:14.5px; }
+    .notice { margin:18px 0 0; padding:12px 14px; border:1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius:13px; background:color-mix(in srgb, var(--accent) 8%, var(--panel)); font-size:13px; color:var(--muted); }
+    .notice b { color:var(--text); }
+    h2 { font-size:20px; margin:32px 0 8px; letter-spacing:-.01em; }
+    h3 { font-size:15px; margin:18px 0 5px; }
+    p { margin:7px 0; color:var(--muted); font-size:13.5px; }
+    ul, ol { margin:7px 0; padding-left:22px; color:var(--muted); font-size:13.5px; }
+    li { margin:4px 0; }
+    code { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:.92em; background:var(--panel2); border:1px solid var(--line); border-radius:5px; padding:1px 5px; color:var(--text); }
+    pre { background:var(--panel); border:1px solid var(--line); border-radius:13px; padding:12px 14px; overflow:auto; font-size:12.5px; line-height:1.7; color:var(--text); }
+    pre code { background:transparent; border:0; padding:0; }
+    .steps { display:grid; gap:12px; margin-top:14px; counter-reset:step; }
+    .step { background:var(--panel); border:1px solid var(--line); border-radius:15px; padding:15px 17px; }
+    .step h3 { margin:0 0 5px; display:flex; align-items:center; gap:8px; }
+    .step h3::before { counter-increment:step; content:counter(step); width:22px; height:22px; border-radius:7px; background:var(--accent); color:#1b1408; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; flex:0 0 22px; }
+    .tag { display:inline-flex; align-items:center; border-radius:99px; padding:2px 8px; font-size:11px; font-weight:650; background:var(--panel2); border:1px solid var(--line); color:var(--muted); }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:13px; padding:12px 14px; }
+    .card b { color:var(--text); }
+    .card p { margin:4px 0 0; font-size:12.5px; }
+    .warn { border-color:color-mix(in srgb, var(--bad) 35%, var(--line)); background:color-mix(in srgb, var(--bad) 7%, var(--panel)); }
+    .ok { border-color:color-mix(in srgb, var(--good) 35%, var(--line)); background:color-mix(in srgb, var(--good) 7%, var(--panel)); }
+    table { width:100%; border-collapse:collapse; margin-top:10px; font-size:13px; background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+    th, td { text-align:left; vertical-align:top; padding:9px 11px; border-bottom:1px solid var(--line); color:var(--muted); }
+    th { color:var(--text); font-size:12px; background:var(--panel2); white-space:nowrap; }
+    tr:last-child td { border-bottom:0; }
+    footer { border-top:1px solid var(--line); padding:18px 0 36px; color:var(--faint); font-size:12px; }
+    @media (max-width:680px) { .grid { grid-template-columns:1fr; } .wrap { padding:0 14px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap head">
+      <a class="brand" href="./">挂刀雷达<small>CSQAQ EXCHANGE RADAR</small></a>
+      <a class="back" href="./">← 返回看板</a>
+    </div>
+  </header>
+  <main class="wrap">
+    <h1>使用与自部署教程</h1>
+    <p class="lead">这个站点有两个版本：<b>本地完整版</b>（Node 服务 + SQLite，可点按钮同步、可改参数）和 <b>GitHub Pages 静态快照版</b>（免费公开访问，由 GitHub Actions 定时导出）。你现在看到的是静态快照版。</p>
+    <div class="notice"><b>安全说明：</b>静态版页面不会、也不能要求你输入 CSQAQ ApiToken。任何人都不要把自己的 Token 粘贴到网页、Issue、README 或代码里。Token 只放在 GitHub 仓库的 Actions Secret，或你本机被 Git 忽略的 <code>data/api-config.json</code>。</div>
+
+    <h2>一、访客怎么用</h2>
+    <div class="grid">
+      <div class="card"><b>直接打开看即可</b><p>不需要注册，不需要 Token。页面每次加载最新一次由 Actions 导出的快照；数据生成时间显示在顶部横幅。</p></div>
+      <div class="card"><b>筛选、排序、对比都在浏览器本地</b><p>风险筛选（Steam价差大 / 波动极高）、搜索、排序、自选、双标的对比不会请求后端；勾选会保存在你自己浏览器里。</p></div>
+      <div class="card"><b>静态快照的限制</b><p>当前阶段预测参数在快照生成时固定（出手方案、冷却天数、容忍带、TopN 等由构建时的配置决定）。网页上不能即时同步，修改预测参数需使用本地完整版；浏览器端重算看后续版本。</p></div>
+      <div class="card"><b>数据多久更新？</b><p>GitHub Actions 计划每 15 分钟运行一次（<code>:02 / :17 / :32 / :47</code>），但 GitHub 官方说明高负载时可能延迟或丢队列，不能保证严格 15 分钟；以页面数据时间为准。</p></div>
+    </div>
+
+    <h2>二、把自己的版本部署到 GitHub Pages</h2>
+    <p>下面的步骤面向想自己部署一份的人。GitHub 免费账号的 Pages 需要仓库为 <b>Public</b>。</p>
+    <div class="steps">
+      <div class="step">
+        <h3>创建公开仓库并上传项目</h3>
+        <p>在 GitHub 新建一个 Public 仓库，把本项目文件推到默认分支（例如 <code>main</code>）。不要提交 <code>data/api-config.json</code>、<code>data/csqaq.db</code> 或 <code>dist/</code>：本项目的 <code>.gitignore</code> 已忽略它们，Actions 会从 Secret 读取 Token，并用缓存保存日线。</p>
+        <pre><code>git init
+git add .
+git commit -m "csqaq radar github pages"
+git branch -M main
+git remote add origin https://github.com/&lt;你的用户名&gt;/&lt;仓库名&gt;.git
+git push -u origin main</code></pre>
+      </div>
+      <div class="step">
+        <h3>获取 CSQAQ ApiToken 并绑定 IP</h3>
+        <p>登录 <a href="https://csqaq.com/" target="_blank" rel="noopener noreferrer">CSQAQ</a>，点击头像获取 ApiToken。CSQAQ 官方接入流程是“<b>令牌 + IP 绑定</b>”（<a href="https://docs.csqaq.com/doc-4588854" target="_blank" rel="noopener noreferrer">接入指南</a>）。</p>
+        <ul>
+          <li><b>本机完整版：</b>在 CSQAQ 用户中心点“自动获取”或手动绑定你电脑当前的出口公网 IP；本机工具会自动保存 Token 到 <code>data/api-config.json</code>。</li>
+          <li><b>GitHub Actions：</b>不需要在网页里填你的家庭 IP。workflow 运行时，请求来自 GitHub runner 的临时出口 IP；客户端遇到 400/401 鉴权失败会自动调用 <code>POST /api/v1/sys/bind_local_ip</code> 绑定当前 runner IP 后重试（官方接口限频 30 秒/次，<a href="https://docs.csqaq.com/api-342090738" target="_blank" rel="noopener noreferrer">说明</a>）。</li>
+          <li>同一个 Token 同一时刻只绑定一个 IP：Actions 在跑时，用同一 Token 的本机工具可能被挤掉白名单；本机下次请求会自动重新绑定，两者不要同时频繁使用。</li>
+        </ul>
+      </div>
+      <div class="step">
+        <h3>在 GitHub 仓库设置 Secret</h3>
+        <p>进入仓库 <b>Settings → Secrets and variables → Actions → New repository secret</b>：</p>
+        <ul>
+          <li>Name：<code>CSQAQ_API_TOKEN</code></li>
+          <li>Secret：粘贴你的 CSQAQ ApiToken（只保存在 GitHub Secret，不要写进网页或代码）</li>
+        </ul>
+        <p>可选：在 <b>Variables</b> 新建 <code>CSQAQ_SYNC_CONFIG</code>，值为 JSON，用来固定静态快照的预测参数。不设置则使用项目默认值（Steam 丢求购、冷却 7 天、容忍带 ±1%、Top 50、日成交 ≥10、价格 ¥1–5000）。例如想用挂底价、±2%、日成交 ≥20、最低价 ¥5：</p>
+        <pre><code>{"exitMode":"sell","cooldownDays":7,"tolerancePct":2,"topN":50,"turnoverMin":20,"minPrice":5,"maxPrice":5000,"buyPlatform":"auto","keyword":"","autoSyncMinutes":0}</code></pre>
+      </div>
+      <div class="step">
+        <h3>启用 GitHub Pages（来源选 GitHub Actions）</h3>
+        <p>仓库 <b>Settings → Pages → Build and deployment → Source</b> 选择 <b>GitHub Actions</b>。上传的项目已包含 <code>.github/workflows/pages.yml</code>。</p>
+      </div>
+      <div class="step">
+        <h3>手动运行一次 workflow</h3>
+        <p>进入仓库 <b>Actions</b> 页，选择 <b>Sync CSQAQ and deploy GitHub Pages</b>，点 <b>Run workflow</b>。完成后页面会给出部署地址，通常是：</p>
+        <pre><code>https://&lt;你的 GitHub 用户名&gt;.github.io/&lt;仓库名&gt;/</code></pre>
+        <p>首次运行需要拉取 Top 50 的日线历史（最多约 100 次日线请求，按官方 1 次/秒限速，可能需要几分钟）；之后 24 小时内复用 Actions 缓存，15 分钟一轮通常只拉 1 次挂刀榜。</p>
+      </div>
+      <div class="step">
+        <h3>确认定时自动同步</h3>
+        <p>workflow 默认计划：</p>
+        <pre><code>on:
+  schedule:
+    - cron: '2-59/15 * * * *'   # 每小时 :02 :17 :32 :47
+  workflow_dispatch:</code></pre>
+        <p>注意：GitHub 官方说明 <code>schedule</code> 可能因负载高而延迟，排队任务甚至可能被丢弃；整点附近更明显，所以这里错开整点，但仍不是严格 15 分钟。公开仓库的定时 workflow 在 60 天无仓库活动后可能被自动停用，记得偶尔手动触发或提交一次变更。</p>
+      </div>
+    </div>
+
+    <h2>三、静态快照与参数</h2>
+    <table>
+      <thead><tr><th>项目</th><th>静态 GitHub Pages 快照版</th><th>本地完整版</th></tr></thead>
+      <tbody>
+        <tr><td>行情数据来源</td><td>Actions 运行 CSQAQ 官方 API 后导出 JSON</td><td>本机 Node 服务实时请求官方 API</td></tr>
+        <tr><td>预测参数</td><td>构建时固定（可用仓库 Variable 配置）</td><td>界面可改，保存后立即重算</td></tr>
+        <tr><td>网页同步按钮</td><td>无（只读快照；可到 Actions 手动触发）</td><td>有</td></tr>
+        <tr><td>风险筛选 / 排序 / 对比</td><td>浏览器本地可用</td><td>浏览器本地可用</td></tr>
+        <tr><td>CSQAQ Token</td><td>只在仓库 Actions Secret</td><td>只在本机 <code>data/api-config.json</code> 或环境变量</td></tr>
+      </tbody>
+    </table>
+
+    <h2>四、常见问题排查</h2>
+    <h3>Actions 报“未配置 CSQAQ 官方 API Token”</h3>
+    <p>检查仓库 Secret 名称是否为 <code>CSQAQ_API_TOKEN</code>，并确认 workflow 在默认分支上、手动触发时选中的分支正确。</p>
+    <h3>Actions 报“鉴权失败 / 白名单”</h3>
+    <p>先用本机完整版验证 Token 有效；Actions 客户端会自动尝试 <code>bind_local_ip</code> 一次。若反复失败或换绑被 CSQAQ 限制，说明这种方式不适合高频 runner，需要考虑固定公网 IP 的 VM / 自托管 runner / 本机定时任务。禁止把 Token 贴到公开 Issue。</p>
+    <h3>Actions 报 429 / 503 限流</h3>
+    <p>CSQAQ 限制单 IP 每秒 1 次；客户端已串行请求并退避重试。不要并发触发多个同步；workflow 已用 concurrency 串行。</p>
+    <h3>页面显示“静态数据加载失败”</h3>
+    <p>先看 Actions 是否部署成功；确保 Pages 的 Source 是 GitHub Actions；确认发布产物包含 <code>data/status.json</code>、<code>data/items.json</code> 和 <code>data/details/</code>。首次部署或刚推送后可能需要等十几秒到一分钟。</p>
+    <h3>数据没有在 15 分钟整更新</h3>
+    <p>这是 GitHub Actions 调度机制的正常限制，不是页面错误；看顶部“数据生成于”时间。需要更准时的同步，只能换固定 IP 的服务器/本机计划任务。</p>
+    <div class="notice warn"><b>隐私提醒：</b>GitHub Pages 是公开站点，导出的行情与预测 JSON 所有人可见；不要把私密信息、Token 或未公开数据放进静态导出目录。</div>
+  </main>
+  <footer><div class="wrap">挂刀雷达 · CSQAQ Exchange Radar · 本教程不接收或保存任何人的 ApiToken。</div></footer>
+</body>
+</html>

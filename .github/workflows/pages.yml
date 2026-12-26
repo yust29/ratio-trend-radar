@@ -1,0 +1,75 @@
+name: Sync CSQAQ and deploy GitHub Pages
+
+on:
+  schedule:
+    # Every 15 minutes, offset from the top of the hour to reduce GitHub Actions
+    # schedule delays. GitHub still treats scheduled runs as best-effort.
+    - cron: '2-59/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  # Serialize runs: CSQAQ binds one IP per token and overlapping runs could overwrite it.
+  group: csqaq-github-pages
+  cancel-in-progress: false
+
+jobs:
+  sync-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      # The cache keeps SQLite history so 15-minute list refreshes do not re-fetch
+      # 100 daily candles every run. CSQAQ_HISTORY_TTL_MINUTES below refreshes daily.
+      - name: Restore SQLite cache (history + snapshots)
+        uses: actions/cache@v4
+        with:
+          path: data/csqaq.db
+          key: csqaq-db-${{ github.run_id }}
+          restore-keys: |
+            csqaq-db-
+
+      - name: Sync CSQAQ official API
+        env:
+          CSQAQ_API_TOKEN: ${{ secrets.CSQAQ_API_TOKEN }}
+          CSQAQ_HISTORY_TTL_MINUTES: '1440'
+          CSQAQ_AUTO_BIND_IP: '1'
+          # Optional repository variable (Settings → Secrets and variables → Actions → Variables).
+          # JSON settings, e.g. {"exitMode":"sell","cooldownDays":7,"tolerancePct":2,"topN":50}
+          SYNC_CFG: ${{ vars.CSQAQ_SYNC_CONFIG }}
+        run: |
+          if [ -z "$SYNC_CFG" ]; then unset SYNC_CFG; fi
+          node src/cli.mjs sync
+
+      - name: Export static site
+        run: node src/static-export.mjs dist/pages
+
+      - name: Checkpoint SQLite before cache save
+        run: |
+          node -e "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync('data/csqaq.db'); db.exec('PRAGMA wal_checkpoint(TRUNCATE);'); db.close();"
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/pages
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,9 @@
+node_modules/
+data/api-config.json
+data/*.db
+data/*.db-journal
+data/*.db-shm
+data/*.db-wal
+dist/
+cache/
+*.log
