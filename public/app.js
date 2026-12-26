@@ -190,7 +190,26 @@
     const flags = item?.forecast?.flags || [];
     return (state.filters.excludeWideSpread && flags.includes(WIDE_SPREAD_FLAG)) || (state.filters.excludeHighVolatility && flags.includes(HIGH_VOL_FLAG));
   }
-  function baseFilteredItems() { return state.items.filter((it) => !isRiskExcluded(it)); }
+  function baseFilteredItems() {
+    let list = state.items.filter((it) => !isRiskExcluded(it));
+    if (STATIC_MODE) {
+      // Static edition: forecasts were computed for the whole fetched pool. Turnover/price/
+      // keyword/TopN here are view filters only and never trigger a model recomputation.
+      const c = state.staticConfig || {};
+      const turnoverMin = Number(c.turnoverMin) || 0;
+      const minPrice = Number(c.minPrice) || 0;
+      const maxPrice = isNum(c.maxPrice) ? Number(c.maxPrice) : Infinity;
+      const kw = String(c.keyword || '').trim().toLowerCase();
+      list = list.filter((it) => (Number(it.turnoverNumber) || 0) >= turnoverMin
+        && (Number(it.buyPrice) || 0) >= minPrice && (Number(it.buyPrice) || 0) <= maxPrice
+        && (!kw || `${it.name || ''} ${it.marketHashName || ''}`.toLowerCase().includes(kw)));
+      const topN = Math.max(8, Math.min(200, Number(c.topN) || 200));
+      if (list.length > topN) {
+        list = [...list].sort((a, b) => a.ratio - b.ratio || Number(a.itemId) - Number(b.itemId)).slice(0, topN);
+      }
+    }
+    return list;
+  }
   function filteredItems() {
     let list = baseFilteredItems();
     const q = state.filters.search.trim().toLowerCase();
@@ -290,7 +309,7 @@
       ? `<div class="stat-dirbar"><i class="d-down" style="width:${(down / availCount) * 100}%"></i><i class="d-range" style="width:${(range / availCount) * 100}%"></i><i class="d-up" style="width:${(up / availCount) * 100}%"></i></div><div class="stat-dirlegend"><span>改善 <b>${down}</b></span><span>震荡 <b>${range}</b></span><span>走弱 <b>${up}</b></span></div>`
       : '<div class="stat-note">本次没有可用的预测结果</div>';
     const cards = [
-      `<article class="stat-card" data-watermark="01"><div class="stat-kicker">SCANNED · 本次样本</div><div class="stat-label">分析标的</div><div class="stat-value-row"><span class="stat-value">${avail.length}</span><span class="stat-unit">/ ${items.length} 个有效</span></div><div class="stat-note">${hidden > 0 ? `已按风险筛选隐藏 <b>${hidden}</b> 个 · <b>冷却 ${cfg.cooldownDays ?? 7} 天</b>` : `Top ${cfg.topN ?? items.length} · 3 年日线历史 · <b>冷却 ${cfg.cooldownDays ?? 7} 天</b>`}</div></article>`,
+      `<article class="stat-card" data-watermark="01"><div class="stat-kicker">SCANNED · 本次样本</div><div class="stat-label">分析标的</div><div class="stat-value-row"><span class="stat-value">${avail.length}</span><span class="stat-unit">/ ${items.length} 个有效</span></div><div class="stat-note">${hidden > 0 ? `已按${STATIC_MODE ? '当前筛选' : '风险筛选'}隐藏 <b>${hidden}</b> 个 · <b>冷却 ${cfg.cooldownDays ?? 7} 天</b>` : `Top ${cfg.topN ?? items.length} · 3 年日线历史 · <b>冷却 ${cfg.cooldownDays ?? 7} 天</b>`}</div></article>`,
       `<article class="stat-card accent-good" data-watermark="02"><div class="stat-kicker">PROBABILITY · 高胜率机会</div><div class="stat-label">维持或更好 ≥ 60%</div><div class="stat-value-row"><span class="stat-value ${stay60 > 0 ? 'good' : ''}">${stay60}</span><span class="stat-unit">个 · 占 ${fmtPct(stay60 / availCount)}</span></div><div class="stat-note">维持或更好 ≥ 50% 的有 <b>${stay50}</b> 个 · 容忍带 <b>±${tol}%</b></div></article>`,
       `<article class="stat-card accent-bad" data-watermark="03"><div class="stat-kicker">DIRECTION · 方向倾斜</div><div class="stat-label">模型认为比例更可能</div><div class="stat-value-row"><span class="stat-value ${up > 0 ? 'bad' : ''}">${up}</span><span class="stat-unit">个倾向走弱</span></div>${dirBar}</article>`,
       `<article class="stat-card accent-blue" data-watermark="04"><div class="stat-kicker">BACKTEST · 外样本校验</div><div class="stat-label">回测技能分 · Brier Skill</div><div class="stat-value-row"><span class="stat-value ${skillClass}">${bt ? `${(skill * 100).toFixed(1)}%` : '—'}</span><span class="stat-unit">${bt ? `命中率 ${(bt.accuracy * 100).toFixed(1)}%` : '同步后生成'}</span></div><div class="stat-note">${bt ? `Brier <b>${bt.brier.toFixed(3)}</b> · 基准 ${bt.brierBaseline.toFixed(3)} · <b>${bt.nPairs}</b> 对样本` : '等待回测数据'}</div></article>`,
@@ -384,11 +403,12 @@
     const wideCb = $('#excludeWideSpread'), volCb = $('#excludeHighVolatility');
     if (wideCb) wideCb.checked = !!state.filters.excludeWideSpread;
     if (volCb) volCb.checked = !!state.filters.excludeHighVolatility;
-    const base = baseFilteredItems(); const hidden = state.items.length - base.length;
+    const base = baseFilteredItems();
+    const riskHidden = state.items.length - state.items.filter((it) => !isRiskExcluded(it)).length;
     const active = state.filters.excludeWideSpread || state.filters.excludeHighVolatility;
     const reset = $('#riskFilterReset'); if (reset) reset.hidden = !active;
     const result = $('#riskFilterResult');
-    if (result) result.innerHTML = active ? `已隐藏 <b>${hidden}</b> 个 · 显示 <b>${base.length}</b> / ${state.items.length} 个` : `未启用排除 · 共 ${state.items.length} 个`;
+    if (result) result.innerHTML = `${active ? `风险排除 <b>${riskHidden}</b> 个 · ` : ''}当前显示 <b>${base.length}</b> / ${state.items.length} 个`;
   }
   function clearRiskFilters() {
     state.filters.excludeWideSpread = false;
@@ -437,7 +457,7 @@
     } else { empty.hidden = true; tbody.innerHTML = visible.map(rowHtml).join(''); }
     const sortLabel = { stay_desc: '维持或更好从高到低', expected_asc: '7天预期比例从低到高', stable_desc: '稳定度从高到低', improve_desc: '改善概率从高到低', ratio_asc: '当前比例从低到高', range_asc: '80%区间相对宽度从窄到宽', turnover_desc: '日成交从高到低', confidence_desc: '置信度优先' }[state.filters.sort];
     const riskHidden = all.length - base.length;
-    $('#tableFootText').textContent = `展示 ${visible.length} / ${base.length} 个标的${riskHidden > 0 ? ` · 风险筛选隐藏 ${riskHidden} 个` : ''} · 排序：${sortLabel} · 快照 ${state.activeRun?.finishedAt ? fmtDateTime(state.activeRun.finishedAt) : '—'}`;
+    $('#tableFootText').textContent = `展示 ${visible.length} / ${base.length} 个标的${riskHidden > 0 ? ` · ${STATIC_MODE ? '筛选/TopN' : '风险筛选'}隐藏 ${riskHidden} 个` : ''} · 排序：${sortLabel} · 快照 ${state.activeRun?.finishedAt ? fmtDateTime(state.activeRun.finishedAt) : '—'}`;
     updateCompareUI();
   }
 
@@ -584,7 +604,7 @@
     state.decisionChart = null;
   }
   function decisionRows() {
-    return state.items.filter((it) => !isRiskExcluded(it) && hasExpected(it.forecast)).map((it) => ({ it, f: it.forecast }));
+    return baseFilteredItems().filter((it) => hasExpected(it.forecast)).map((it) => ({ it, f: it.forecast }));
   }
   function renderDecisionSideLists(rows) {
     const bestExpected = [...rows].sort((a, b) => a.f.expectedRatio - b.f.expectedRatio || a.it.ratio - b.it.ratio).slice(0, 4);
@@ -1059,7 +1079,7 @@
     state.staticBusy = true;
     const banner = $('#syncBanner'), btext = $('#syncBannerText');
     if (banner) { banner.hidden = false; banner.classList.remove('is-error'); }
-    if (btext) btext.textContent = `正在浏览器本地重算 ${state.staticConfig?.topN ?? '所选'} 个标的（首次会加载历史，请稍候）…`;
+    if (btext) btext.textContent = '正在浏览器本地重算候选池预测（仅模型参数变化时才会重算，请稍候）…';
     try {
       const worker = getStaticWorker();
       const result = await new Promise((resolve, reject) => {
@@ -1125,7 +1145,7 @@
     const topN = Number($('#topN')?.value || 50);
     const el = $('#requestEstimate');
     if (STATIC_MODE) {
-      if (el) el.textContent = `静态版：基础池按日成交≥20 / 最低价≥¥5 获取 ${state.staticPoolSize ?? 200} 只；网页可进一步筛选、切换出手方案并本地重算 Top ${topN}。`;
+      if (el) el.textContent = `静态版：获取数据时已对候选池 ${state.staticPoolSize ?? 200} 只全部完成预测；日成交/价格/关键词/TopN 仅用于筛选展示，不触发重算。`;
       return;
     }
     const n = Math.ceil(topN / 50) + topN * 2;
@@ -1157,9 +1177,9 @@
     if (STATIC_MODE) {
       form.querySelectorAll('input[name="exitMode"]').forEach((r) => { r.disabled = false; });
       const noteText = $('#settingsNoteText');
-      if (noteText) noteText.innerHTML = '静态版：基础池已按 CSQAQ 接口条件 <b>日成交≥20、最低价≥¥5</b> 获取 ' + (state.staticPoolSize ?? 200) + ' 只（按 Steam 挂底价榜单排序）。下面默认不额外过滤，200 只全部载入；可再提高日成交/价格、设置关键词、切换 <b>丢求购 / 挂底价</b> 与平台、修改冷却/容忍带/TopN。保存后在浏览器本地重算，不会调用 CSQAQ API。';
+      if (noteText) noteText.innerHTML = '静态版：获取数据时已按 <b>日成交≥20、最低价≥¥5</b> 从 CSQAQ 取候选池并对 <b>' + (state.staticPoolSize ?? 200) + ' 只全部完成预测</b>。<b>日成交/价格/关键词/TopN 只是筛选与展示</b>，保存后立即生效、不会重算；只有修改 Steam 出手方案、买入平台、冷却天数或容忍带时，才会在浏览器本地重算整个候选池。';
       const saveBtn = $('#settingsSave');
-      if (saveBtn) saveBtn.innerHTML = `${icon('spark')}应用并在本地重算`;
+      if (saveBtn) saveBtn.innerHTML = `${icon('spark')}应用修改`;
     }
     $('#settingsModal').hidden = false; document.body.classList.add('no-scroll');
   }
@@ -1186,7 +1206,23 @@
     if (STATIC_MODE) {
       body.turnoverMin = Math.round(turnoverMin);
       body.minPrice = minPrice;
+      const prev = state.staticConfig || {};
+      const modelKeys = ['exitMode', 'cooldownDays', 'tolerancePct', 'buyPlatform'];
+      const needsModel = modelKeys.some((k) => String(body[k]) !== String(prev[k] ?? ''));
       closeSettings();
+      if (!needsModel) {
+        // Filters/TopN only: reuse the forecasts already computed for the whole pool.
+        const nextConfig = { ...prev, ...body };
+        state.staticConfig = nextConfig;
+        state.savedConfig = { ...(state.savedConfig || {}), ...nextConfig };
+        state.activeRun = { ...(state.activeRun || {}), config: nextConfig };
+        state.status = { ...(state.status || {}), activeRun: state.activeRun, savedConfig: state.savedConfig, configMatchesActive: true };
+        state.configMatchesActive = true;
+        saveStaticSavedConfig(nextConfig);
+        renderHero(); renderStats(); renderTable(); renderDecisionPanel();
+        showToast('筛选条件已应用：只筛选已计算好的候选池结果，不重新计算。', 'success', 3200);
+        return;
+      }
       await runStaticRecompute(body);
       return;
     }
@@ -1292,7 +1328,21 @@
     await refreshAll(false);
     if (STATIC_MODE) {
       const local = loadStaticSavedConfig();
-      if (local) setTimeout(() => { runStaticRecompute(local, { silent: true }); }, 80);
+      if (local) {
+        const base = state.staticConfig || {};
+        const modelKeys = ['exitMode', 'cooldownDays', 'tolerancePct', 'buyPlatform'];
+        const needsModel = modelKeys.some((k) => String(local[k] ?? '') !== String(base[k] ?? ''));
+        if (needsModel) {
+          setTimeout(() => { runStaticRecompute(local, { silent: true }); }, 80);
+        } else {
+          // Saved changes were filters/TopN only: apply them to the precomputed 200 rows.
+          state.staticConfig = { ...base, ...local };
+          state.savedConfig = { ...(state.savedConfig || {}), ...state.staticConfig };
+          state.activeRun = { ...(state.activeRun || {}), config: state.staticConfig };
+          state.status = { ...(state.status || {}), activeRun: state.activeRun, savedConfig: state.savedConfig };
+          renderHero(); renderStats(); renderTable(); renderDecisionPanel();
+        }
+      }
     }
   }
   init();

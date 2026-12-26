@@ -1,6 +1,7 @@
 // Browser Web Worker for the GitHub Pages static edition: selects from the exported
 // candidate pool and recomputes forecasts locally. It never calls the CSQAQ API.
 import { selectPoolItems, analyzeStaticSelection } from './static-core.mjs';
+import { normalizeSettings } from './config.mjs';
 
 let baseUrl = '';
 const historyCache = new Map();
@@ -32,10 +33,11 @@ self.onmessage = async (event) => {
     baseUrl = msg.baseUrl;
     const pool = poolCache || (poolCache = await getJson('data/pool.json'));
     const incoming = msg.config || {};
-    // The base pool was already fetched with turnover>=20 and min price>=5 by the API.
-    // The page defaults to no extra filter and may narrow further; exit mode is freely selectable.
-    const config = { ...incoming };
-    const selected = selectPoolItems(pool.items || [], config);
+    const config = normalizeSettings(incoming);
+    // Forecasts are computed for the WHOLE candidate pool. Turnover/price/keyword/TopN
+    // are page-side filters and must never shrink the model universe or trigger a recompute.
+    const modelConfig = { ...config, turnoverMin: 0, minPrice: 0, maxPrice: 1000000, keyword: '', topN: 200 };
+    const selected = selectPoolItems(pool.items || [], modelConfig);
     if (!selected.length) throw new Error('当前筛选条件下候选池里没有可用标的，请放宽价格、成交、关键词或平台条件。');
     await mapLimit(selected.map(({ quote }) => Number(quote.itemId)), 6, async (id) => {
       if (historyCache.has(id)) return;
@@ -48,12 +50,12 @@ self.onmessage = async (event) => {
       histories.set(id, historyCache.get(id) || {});
     }
     const now = Date.parse(pool.generatedAt || '') || Date.now();
-    const result = analyzeStaticSelection(selected, histories, config, now);
+    const result = analyzeStaticSelection(selected, histories, modelConfig, now);
     const available = result.items.filter((it) => it.forecast?.available).length;
     self.postMessage({
       type: 'result',
       items: result.items, details: result.details, summary: result.summary, counts: result.counts,
-      config: result.config, poolSize: (pool.items || []).length, poolGeneratedAt: pool.generatedAt || null,
+      config, poolSize: (pool.items || []).length, poolGeneratedAt: pool.generatedAt || null,
       poolRankedBy: pool.rankedBy || null, itemsAvailable: available,
       durationMs: Date.now() - started, computedAt: new Date().toISOString(),
     });
