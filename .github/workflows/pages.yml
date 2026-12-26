@@ -2,8 +2,7 @@ name: Sync CSQAQ and deploy GitHub Pages
 
 on:
   schedule:
-    # Every 15 minutes, offset from the top of the hour to reduce GitHub Actions
-    # schedule delays. GitHub still treats scheduled runs as best-effort.
+    # Best-effort every 15 minutes, offset from the top of the hour.
     - cron: '2-59/15 * * * *'
   workflow_dispatch:
 
@@ -13,14 +12,14 @@ permissions:
   id-token: write
 
 concurrency:
-  # Serialize runs: CSQAQ binds one IP per token and overlapping runs could overwrite it.
+  # CSQAQ binds one IP per token; serialize runs so overlapping jobs cannot overwrite it.
   group: csqaq-github-pages
   cancel-in-progress: false
 
 jobs:
   sync-and-deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -33,34 +32,30 @@ jobs:
         with:
           node-version: '24'
 
-      # The cache keeps SQLite history so 15-minute list refreshes do not re-fetch
-      # 100 daily candles every run. CSQAQ_HISTORY_TTL_MINUTES below refreshes daily.
-      - name: Restore SQLite cache (history + snapshots)
+      - name: Compute daily cache key (Asia/Shanghai)
+        id: cache_day
+        run: echo "day=$(TZ=Asia/Shanghai date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      # Raw history cache: ~200 items × 4 series. A new immutable cache key is saved once
+      # per day; the 15-minute runs later that day restore it without re-uploading.
+      - name: Restore history cache
         uses: actions/cache@v4
         with:
-          path: data/csqaq.db
-          key: csqaq-db-${{ github.run_id }}
+          path: cache/history.json
+          key: csqaq-history-${{ steps.cache_day.outputs.day }}
           restore-keys: |
-            csqaq-db-
+            csqaq-history-
 
-      - name: Sync CSQAQ official API
+      - name: Sync raw candidate pool and export static site
         env:
           CSQAQ_API_TOKEN: ${{ secrets.CSQAQ_API_TOKEN }}
           CSQAQ_HISTORY_TTL_MINUTES: '1440'
           CSQAQ_AUTO_BIND_IP: '1'
-          # Optional repository variable (Settings → Secrets and variables → Actions → Variables).
-          # JSON settings, e.g. {"exitMode":"sell","cooldownDays":7,"tolerancePct":2,"topN":50}
+          STATIC_POOL_SIZE: '200'
+          # Optional repository variable: default display/model settings for the snapshot.
+          # Page-level price/turnover/keyword filters are applied later in the browser.
           SYNC_CFG: ${{ vars.CSQAQ_SYNC_CONFIG }}
-        run: |
-          if [ -z "$SYNC_CFG" ]; then unset SYNC_CFG; fi
-          node src/cli.mjs sync
-
-      - name: Export static site
-        run: node src/static-export.mjs dist/pages
-
-      - name: Checkpoint SQLite before cache save
-        run: |
-          node -e "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync('data/csqaq.db'); db.exec('PRAGMA wal_checkpoint(TRUNCATE);'); db.close();"
+        run: node src/static-sync.mjs
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

@@ -8,8 +8,8 @@
     "start": "node src/server.mjs",
     "sync": "node src/cli.mjs sync",
     "status": "node src/cli.mjs status",
-    "export:static": "node src/static-export.mjs dist/pages",
-    "test": "node --test tests/forecast.test.mjs tests/config.test.mjs tests/db.test.mjs tests/csqaq-api.test.mjs tests/static-export.test.mjs"
+    "export:static": "node src/static-sync.mjs",
+    "test": "node --test tests/forecast.test.mjs tests/config.test.mjs tests/db.test.mjs tests/csqaq-api.test.mjs tests/static-export.test.mjs tests/static-core.test.mjs"
   },
   "engines": {
     "node": ">=22.13"

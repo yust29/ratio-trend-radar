@@ -274,7 +274,7 @@
           <div><div class="form-label">最高价格</div><div class="input-with-suffix"><span>¥</span><input type="number" id="maxPrice" name="maxPrice" min="0" step="10"></div></div>
           <div><div class="form-label">饰品关键词 <span class="form-hint">可选</span></div><input class="text-input" type="text" id="keyword" name="keyword" maxlength="60" placeholder="留空 = 全站挂刀榜"></div>
         </section>
-        <div class="form-note"><svg class="icon"><use href="#i-info"></use></svg><span>筛选条件会直接传给 CSQAQ 挂刀行情接口；关键词示例：<code>AK-47 | 红线</code>。修改参数并保存后会立即重新同步，新参数在同步成功后才生效。</span></div>
+        <div class="form-note"><svg class="icon"><use href="#i-info"></use></svg><span id="settingsNoteText">筛选条件会直接传给 CSQAQ 挂刀行情接口；关键词示例：<code>AK-47 | 红线</code>。修改参数并保存后会立即重新同步，新参数在同步成功后才生效。</span></div>
         <section class="form-section auto-sync-row">
           <label class="switch-label"><input type="checkbox" id="autoSyncEnabled"><span class="switch"><i></i></span><span><b>定时自动同步</b><small>看板服务保持运行时，按间隔抓取最新行情并重算概率。</small></span></label>
           <label class="select-box compact"><select id="autoSyncMinutes" aria-label="自动同步间隔"><option value="30">每 30 分钟</option><option value="60">每 60 分钟</option><option value="120">每 2 小时</option><option value="240">每 4 小时</option></select><svg class="icon select-chevron"><use href="#i-chevron"></use></svg></label>

@@ -9,6 +9,7 @@ import { alignSeries, ratioOf, MODEL_META } from './forecast.mjs';
 
 const PUBLIC_DIR = path.join(PROJECT_ROOT, 'public');
 const DEFAULT_OUT = path.join(PROJECT_ROOT, 'dist', 'pages');
+const ENGINE_FILES = ['config.mjs', 'forecast.mjs', 'static-core.mjs'];
 
 /** Build the JSON payloads that mirror GET /api/status, /api/items and /api/items/:id. */
 export function buildStaticSnapshotFromDb() {
@@ -78,11 +79,7 @@ export function staticIndexHtml(html) {
   return out;
 }
 
-/**
- * Write a complete static site. Only public assets and exported JSON are written;
- * data/api-config.json and data/csqaq.db are never copied.
- */
-export function writeStaticSite({ outDir = DEFAULT_OUT, status, itemsPayload, details }) {
+function prepareOut(outDir) {
   const out = path.resolve(outDir);
   const root = path.resolve(PROJECT_ROOT);
   if (out === root || out === path.parse(out).root) throw new Error('拒绝写入项目根目录或磁盘根目录，请指定 dist/pages 之类的输出目录。');
@@ -91,6 +88,18 @@ export function writeStaticSite({ outDir = DEFAULT_OUT, status, itemsPayload, de
   copyDir(PUBLIC_DIR, out);
   const indexFile = path.join(out, 'index.html');
   fs.writeFileSync(indexFile, staticIndexHtml(fs.readFileSync(indexFile, 'utf8')), 'utf8');
+  // Browser-side model engine for static parameter recomputation (no Node imports).
+  for (const name of ENGINE_FILES) fs.copyFileSync(path.join(PROJECT_ROOT, 'src', name), path.join(out, name));
+  fs.writeFileSync(path.join(out, '.nojekyll'), '', 'utf8');
+  return { out, indexFile };
+}
+
+/**
+ * Write a complete static site. Only public assets and exported JSON are written;
+ * data/api-config.json and data/csqaq.db are never copied.
+ */
+export function writeStaticSite({ outDir = DEFAULT_OUT, status, itemsPayload, details }) {
+  const { out, indexFile } = prepareOut(outDir);
   fs.mkdirSync(path.join(out, 'data', 'details'), { recursive: true });
   fs.writeFileSync(path.join(out, 'data', 'status.json'), JSON.stringify(status), 'utf8');
   fs.writeFileSync(path.join(out, 'data', 'items.json'), JSON.stringify(itemsPayload), 'utf8');
@@ -100,8 +109,33 @@ export function writeStaticSite({ outDir = DEFAULT_OUT, status, itemsPayload, de
     fs.writeFileSync(path.join(out, 'data', 'details', `${id}.json`), JSON.stringify(detail), 'utf8');
     detailCount++;
   }
-  fs.writeFileSync(path.join(out, '.nojekyll'), '', 'utf8');
   return { outDir: out, items: (itemsPayload.items || []).length, details: detailCount, indexFile };
+}
+
+/**
+ * Write the pool-based GitHub Pages edition: default forecasts + 200-item raw pool +
+ * per-item raw histories for browser-side filtering and Web Worker recomputation.
+ */
+export function writeStaticPoolSite({ outDir = DEFAULT_OUT, status, itemsPayload, details, pool, histories }) {
+  const { out, indexFile } = prepareOut(outDir);
+  fs.mkdirSync(path.join(out, 'data', 'details'), { recursive: true });
+  fs.mkdirSync(path.join(out, 'data', 'history'), { recursive: true });
+  fs.writeFileSync(path.join(out, 'data', 'status.json'), JSON.stringify(status), 'utf8');
+  fs.writeFileSync(path.join(out, 'data', 'items.json'), JSON.stringify(itemsPayload), 'utf8');
+  fs.writeFileSync(path.join(out, 'data', 'pool.json'), JSON.stringify(pool), 'utf8');
+  let detailCount = 0;
+  for (const [id, detail] of Object.entries(details || {})) {
+    if (!/^\d+$/.test(String(id))) continue;
+    fs.writeFileSync(path.join(out, 'data', 'details', `${id}.json`), JSON.stringify(detail), 'utf8');
+    detailCount++;
+  }
+  let historyCount = 0;
+  for (const [id, rawHistories] of Object.entries(histories || {})) {
+    if (!/^\d+$/.test(String(id))) continue;
+    fs.writeFileSync(path.join(out, 'data', 'history', `${id}.json`), JSON.stringify({ id: Number(id), histories: rawHistories }), 'utf8');
+    historyCount++;
+  }
+  return { outDir: out, items: (itemsPayload.items || []).length, pool: (pool?.items || []).length, details: detailCount, histories: historyCount, indexFile };
 }
 
 function dirBytes(dir) {

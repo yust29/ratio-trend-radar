@@ -83,6 +83,8 @@
     decisionChart: null,
     pollTimer: null, sawRunning: false, toastTimer: null,
     settingsSaving: false,
+    staticInitialized: false, staticConfig: null, staticPoolSize: null, staticPoolGeneratedAt: null,
+    staticBaseRun: null, staticDetails: new Map(), staticRecomputedAt: null, staticBusy: false,
   };
 
   function loadWatch() {
@@ -102,6 +104,14 @@
   function saveRiskFilters() {
     try { localStorage.setItem('csqaq-radar-risk-filters', JSON.stringify({ excludeWideSpread: !!state.filters.excludeWideSpread, excludeHighVolatility: !!state.filters.excludeHighVolatility })); } catch { /* ignore */ }
   }
+  function loadStaticSavedConfig() {
+    if (!STATIC_MODE) return null;
+    try { const c = JSON.parse(localStorage.getItem('radar-static-config') || 'null'); return c && typeof c === 'object' ? c : null; } catch { return null; }
+  }
+  function saveStaticSavedConfig(config) {
+    if (!STATIC_MODE) return;
+    try { localStorage.setItem('radar-static-config', JSON.stringify(config)); } catch { /* ignore */ }
+  }
 
   async function api(path, options = {}) {
     if (STATIC_MODE) {
@@ -112,7 +122,11 @@
       else if (path === '/api/items') rel = 'items.json';
       else {
         const m = String(path).match(/^\/api\/items\/(\d+)(?:\?|$)/);
-        if (m) rel = `details/${m[1]}.json`;
+        if (m) {
+          const id = Number(m[1]);
+          if (state.staticDetails?.has(id)) return { ...state.staticDetails.get(id), run: state.activeRun };
+          rel = `details/${id}.json`;
+        }
       }
       if (!rel) throw new Error(`静态快照版不支持该接口：${path}`);
       const res = await fetch(STATIC_DATA_BASE + rel, { cache: 'no-store' });
@@ -966,24 +980,102 @@
     }
   }
 
+  function updateStaticBanner(textOverride) {
+    if (!STATIC_MODE) return;
+    const sb = $('#staticBanner'); if (!sb) return;
+    sb.hidden = false;
+    const sbText = $('#staticBannerText'); if (!sbText) return;
+    if (textOverride) { sbText.textContent = textOverride; return; }
+    const gen = state.staticPoolGeneratedAt || state.status?.poolGeneratedAt || state.status?.generatedAt || state.activeRun?.finishedAt;
+    const pool = state.staticPoolSize ?? state.status?.poolSize ?? '—';
+    const local = state.staticRecomputedAt ? ` · 已按浏览器本地参数重算（${fmtDateTime(state.staticRecomputedAt)}）` : ' · 修改预测参数会在浏览器本地重算';
+    sbText.textContent = `GitHub Pages 静态快照 · 基础行情生成于 ${fmtDateTime(gen)}（北京时间）· 候选池 ${pool} 只 · 每 15 分钟尽力同步${local}`;
+  }
+
+  function applyStaticResult(result) {
+    const base = state.staticBaseRun || state.activeRun || {};
+    const config = result.config || state.staticConfig || state.savedConfig || {};
+    const nowIso = result.computedAt || new Date().toISOString();
+    const items = result.items || [];
+    const stats = {
+      ...(base.stats || {}), ...(result.summary || {}),
+      itemsRequested: Number(config.topN) || 50, itemsReturned: result.poolSize ?? items.length,
+      itemsAnalysed: items.length, itemsAvailable: result.itemsAvailable ?? items.filter((it) => it.forecast?.available).length,
+      counts: result.counts || {}, staticRecompute: true, poolSize: result.poolSize ?? state.staticPoolSize ?? null,
+      durationMs: result.durationMs ?? null,
+    };
+    const activeRun = { ...base, id: base.id || 1, startedAt: base.startedAt || nowIso, finishedAt: nowIso, status: 'success', config, stats };
+    state.activeRun = activeRun;
+    state.savedConfig = { ...(state.savedConfig || {}), ...config };
+    state.status = { ...(state.status || {}), activeRun, savedConfig: state.savedConfig, configMatchesActive: true, counts: { ...(state.status?.counts || {}), items: items.length } };
+    state.configMatchesActive = true;
+    state.staticConfig = config;
+    state.items = items;
+    state.staticDetails = new Map(Object.entries(result.details || {}).map(([k, v]) => [Number(k), v]));
+    state.staticRecomputedAt = nowIso;
+    if (result.poolSize) state.staticPoolSize = result.poolSize;
+    if (result.poolGeneratedAt) state.staticPoolGeneratedAt = result.poolGeneratedAt;
+    saveStaticSavedConfig(config);
+    const ids = new Set(items.map((it) => Number(it.itemId)));
+    state.compare = state.compare.filter((id) => ids.has(Number(id)));
+    if (!$('#compareModal').hidden) $('#compareModal').hidden = true;
+    renderHero(); renderStats(); renderTable(); renderDecisionPanel(); updateSyncUI(state.status); updateStaticBanner();
+    reloadDetailIfOpen();
+  }
+
+  async function runStaticRecompute(config, opts = {}) {
+    if (!STATIC_MODE) return;
+    if (state.staticBusy) {
+      if (!opts.silent) showToast('正在本地重算，请稍候…', 'info', 2500);
+      return;
+    }
+    state.staticBusy = true;
+    const banner = $('#syncBanner'), btext = $('#syncBannerText');
+    if (banner) { banner.hidden = false; banner.classList.remove('is-error'); }
+    if (btext) btext.textContent = '正在浏览器本地加载候选池历史并重算预测…';
+    let worker = null;
+    try {
+      worker = new Worker(new URL('static-worker.js', document.baseURI).href, { type: 'module' });
+      const result = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('本地重算超时（180 秒）')), 180000);
+        const done = (fn, value) => { clearTimeout(timer); try { worker.terminate(); } catch { /* ignore */ } fn(value); };
+        worker.addEventListener('message', (ev) => {
+          const d = ev.data || {};
+          if (d.type === 'result') done(resolve, d);
+          else if (d.type === 'error') done(reject, new Error(d.error || '本地重算失败'));
+        });
+        worker.addEventListener('error', (ev) => done(reject, new Error(ev.message || 'Worker 加载或执行失败')));
+        worker.postMessage({ type: 'recompute', baseUrl: new URL('./', document.baseURI).href, config });
+      });
+      applyStaticResult(result);
+      if (!opts.silent) showToast(`已在浏览器本地按新参数重算：${state.items.length} 个标的`, 'success', 3200);
+    } catch (e) {
+      if (banner) banner.hidden = true;
+      updateStaticBanner();
+      showToast(`本地重算失败：${e.message}`, 'error', 7000);
+    } finally {
+      if (worker) { try { worker.terminate(); } catch { /* ignore */ } }
+      state.staticBusy = false;
+    }
+  }
+
   async function refreshAll(silent = false) {
     try {
       const [status, data] = await Promise.all([api('/api/status'), api('/api/items')]);
       state.status = status; state.activeRun = status.activeRun; state.savedConfig = data.savedConfig;
       state.configMatchesActive = data.configMatchesActive; state.items = data.items || []; state.runs = data.runs || [];
+      if (STATIC_MODE && !state.staticInitialized) {
+        state.staticBaseRun = status.activeRun;
+        state.staticPoolSize = status.poolSize ?? null;
+        state.staticPoolGeneratedAt = status.poolGeneratedAt || status.generatedAt || status.activeRun?.finishedAt || null;
+        state.staticConfig = data.savedConfig || state.savedConfig || {};
+        state.staticInitialized = true;
+      }
       const ids = new Set(state.items.map((it) => Number(it.itemId)));
       state.compare = state.compare.filter((id) => ids.has(Number(id)));
       if (!$('#compareModal').hidden) $('#compareModal').hidden = true;
       renderHero(); renderStats(); renderTable(); renderDecisionPanel(); updateSyncUI(status);
-      const sb = $('#staticBanner');
-      if (sb) {
-        sb.hidden = !STATIC_MODE;
-        if (STATIC_MODE) {
-          const gen = status.generatedAt || status.activeRun?.finishedAt;
-          const sbText = $('#staticBannerText');
-          if (sbText) sbText.textContent = `GitHub Pages 静态快照 · 数据生成于 ${fmtDateTime(gen)}（北京时间）· 由 GitHub Actions 每 15 分钟尽力同步 · 当前预测参数为生成快照时固定设置`;
-        }
-      }
+      updateStaticBanner();
       if (!isModalOpen() && !$('#drawer').classList.contains('open')) document.body.classList.remove('no-scroll');
       if (status.sync?.running) { state.sawRunning = true; beginSyncPolling(); }
     } catch (e) {
@@ -1007,15 +1099,16 @@
   }
   function updateEstimate() {
     const topN = Number($('#topN')?.value || 50);
-    const n = Math.ceil(topN / 50) + topN * 2;
-    const el = $('#requestEstimate'); if (el) el.textContent = `预计约 ${n} 次 CSQAQ 请求（榜单 ${Math.ceil(topN / 50)} 次 + 历史 K 线 ${topN * 2} 次）`;
-  }
-  function openSettings() {
+    const el = $('#requestEstimate');
     if (STATIC_MODE) {
-      showToast('静态快照版：预测参数在生成快照时已固定。修改参数需使用本地完整版，浏览器端重算版可后续再加。', 'info', 5600);
+      if (el) el.textContent = `静态快照版：从已下载的 ${state.staticPoolSize ?? '候选池'} 只候选中筛选并本地重算 Top ${topN}；不会请求 CSQAQ API。`;
       return;
     }
-    const c = state.savedConfig || {};
+    const n = Math.ceil(topN / 50) + topN * 2;
+    if (el) el.textContent = `预计约 ${n} 次 CSQAQ 请求（榜单 ${Math.ceil(topN / 50)} 次 + 历史 K 线 ${topN * 2} 次）`;
+  }
+  function openSettings() {
+    const c = STATIC_MODE ? (state.staticConfig || state.savedConfig || {}) : (state.savedConfig || {});
     const form = $('#settingsForm');
     setRadio(form, 'exitMode', c.exitMode || 'buy');
     setRadio(form, 'buyPlatform', c.buyPlatform || 'auto');
@@ -1037,11 +1130,18 @@
     if (enabled) { const allowed = ['30', '60', '120', '240']; sel.value = allowed.includes(String(autoMin)) ? String(autoMin) : '60'; }
     sel.disabled = !enabled;
     updatePresetActive('cooldownDays'); updatePresetActive('tolerancePct'); updateEstimate();
+    if (STATIC_MODE) {
+      const noteText = $('#settingsNoteText');
+      if (noteText) noteText.innerHTML = '静态快照版：修改的是<b>浏览器本地筛选与预测参数</b>；保存后会使用已下载的 <b>候选池 ' + (state.staticPoolSize ?? 200) + ' 只</b> 原始行情与历史在本地重算，不会调用 CSQAQ API。';
+      const saveBtn = $('#settingsSave');
+      if (saveBtn) saveBtn.innerHTML = `${icon('spark')}应用并在本地重算`;
+    }
     $('#settingsModal').hidden = false; document.body.classList.add('no-scroll');
   }
   function closeSettings() { $('#settingsModal').hidden = true; if (!isModalOpen() && !$('#drawer').classList.contains('open')) document.body.classList.remove('no-scroll'); }
   async function saveSettings() {
     if (state.settingsSaving) return;
+    if (STATIC_MODE && state.staticBusy) { showToast('正在本地重算，请稍候再修改参数…', 'info', 2500); return; }
     const form = $('#settingsForm');
     const cooldownDays = Number(form.elements.cooldownDays.value);
     const tolerancePct = Number(form.elements.tolerancePct.value);
@@ -1058,6 +1158,11 @@
       keyword: form.elements.keyword.value.trim(),
       autoSyncMinutes: $('#autoSyncEnabled').checked ? Number($('#autoSyncMinutes').value) : 0,
     };
+    if (STATIC_MODE) {
+      closeSettings();
+      await runStaticRecompute(body);
+      return;
+    }
     state.settingsSaving = true; const btn = $('#settingsSave'); const old = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> 保存中…';
     try {
       await api('/api/settings', { method: 'PUT', body: JSON.stringify(body) });
@@ -1158,6 +1263,10 @@
     setTheme(theme);
     bindEvents();
     await refreshAll(false);
+    if (STATIC_MODE) {
+      const local = loadStaticSavedConfig();
+      if (local) setTimeout(() => { runStaticRecompute(local, { silent: true }); }, 80);
+    }
   }
   init();
 })();

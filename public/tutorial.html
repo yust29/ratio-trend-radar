@@ -58,14 +58,14 @@
   </header>
   <main class="wrap">
     <h1>使用与自部署教程</h1>
-    <p class="lead">这个站点有两个版本：<b>本地完整版</b>（Node 服务 + SQLite，可点按钮同步、可改参数）和 <b>GitHub Pages 静态快照版</b>（免费公开访问，由 GitHub Actions 定时导出）。你现在看到的是静态快照版。</p>
+    <p class="lead">这个站点有两个版本：<b>本地完整版</b>（Node 服务 + SQLite，可点按钮同步、可改参数）和 <b>GitHub Pages 静态快照版</b>（免费公开访问；GitHub Actions 只负责定时采集候选池 200 只的原始行情与历史，网页在浏览器本地筛选并重算预测）。你现在看到的是静态快照版。</p>
     <div class="notice"><b>安全说明：</b>静态版页面不会、也不能要求你输入 CSQAQ ApiToken。任何人都不要把自己的 Token 粘贴到网页、Issue、README 或代码里。Token 只放在 GitHub 仓库的 Actions Secret，或你本机被 Git 忽略的 <code>data/api-config.json</code>。</div>
 
     <h2>一、访客怎么用</h2>
     <div class="grid">
       <div class="card"><b>直接打开看即可</b><p>不需要注册，不需要 Token。页面每次加载最新一次由 Actions 导出的快照；数据生成时间显示在顶部横幅。</p></div>
       <div class="card"><b>筛选、排序、对比都在浏览器本地</b><p>风险筛选（Steam价差大 / 波动极高）、搜索、排序、自选、双标的对比不会请求后端；勾选会保存在你自己浏览器里。</p></div>
-      <div class="card"><b>静态快照的限制</b><p>当前阶段预测参数在快照生成时固定（出手方案、冷却天数、容忍带、TopN 等由构建时的配置决定）。网页上不能即时同步，修改预测参数需使用本地完整版；浏览器端重算看后续版本。</p></div>
+      <div class="card"><b>网页上可以改参数</b><p>日成交下限、价格区间、关键词、买入平台、Steam 出手方案、冷却天数、容忍带、Top 20/50 等都在网页“预测参数/筛选”中修改。保存后浏览器 Web Worker 会用已下载的候选池历史在本地重算，不调用 CSQAQ API、不消耗接口次数；首次重算需要加载所选标的的历史，请稍等几秒。</p></div>
       <div class="card"><b>数据多久更新？</b><p>GitHub Actions 计划每 15 分钟运行一次（<code>:02 / :17 / :32 / :47</code>），但 GitHub 官方说明高负载时可能延迟或丢队列，不能保证严格 15 分钟；以页面数据时间为准。</p></div>
     </div>
 
@@ -98,7 +98,7 @@ git push -u origin main</code></pre>
           <li>Name：<code>CSQAQ_API_TOKEN</code></li>
           <li>Secret：粘贴你的 CSQAQ ApiToken（只保存在 GitHub Secret，不要写进网页或代码）</li>
         </ul>
-        <p>可选：在 <b>Variables</b> 新建 <code>CSQAQ_SYNC_CONFIG</code>，值为 JSON，用来固定静态快照的预测参数。不设置则使用项目默认值（Steam 丢求购、冷却 7 天、容忍带 ±1%、Top 50、日成交 ≥10、价格 ¥1–5000）。例如想用挂底价、±2%、日成交 ≥20、最低价 ¥5：</p>
+        <p>可选：在 <b>Variables</b> 新建 <code>CSQAQ_SYNC_CONFIG</code>，值为 JSON，用来指定<strong>页面首次打开时的默认筛选/预测参数</strong>，同时决定候选池按哪种出手方案取挂刀榜前 200（丢求购或挂底价）。访客仍可在网页本地改参数重算。不设置则使用默认值（Steam 丢求购、冷却 7 天、容忍带 ±1%、Top 50、日成交 ≥10、价格 ¥1–5000）。例如想默认挂底价、±2%、日成交 ≥20、最低价 ¥5：</p>
         <pre><code>{"exitMode":"sell","cooldownDays":7,"tolerancePct":2,"topN":50,"turnoverMin":20,"minPrice":5,"maxPrice":5000,"buyPlatform":"auto","keyword":"","autoSyncMinutes":0}</code></pre>
       </div>
       <div class="step">
@@ -109,7 +109,7 @@ git push -u origin main</code></pre>
         <h3>手动运行一次 workflow</h3>
         <p>进入仓库 <b>Actions</b> 页，选择 <b>Sync CSQAQ and deploy GitHub Pages</b>，点 <b>Run workflow</b>。完成后页面会给出部署地址，通常是：</p>
         <pre><code>https://&lt;你的 GitHub 用户名&gt;.github.io/&lt;仓库名&gt;/</code></pre>
-        <p>首次运行需要拉取 Top 50 的日线历史（最多约 100 次日线请求，按官方 1 次/秒限速，可能需要几分钟）；之后 24 小时内复用 Actions 缓存，15 分钟一轮通常只拉 1 次挂刀榜。</p>
+        <p>首次运行（以及每天首次刷新）需要拉取候选池 200 只 × 4 组日线序列（Steam 买/卖价、BUFF 卖出价、悠悠卖出价），最多约 <b>800 次日线请求</b>；按官方 1 次/秒限速，首次可能需要约 15–20 分钟。当天后续运行复用 Actions 日缓存，15 分钟一轮通常只拉 4 次挂刀榜（200/50 页）。</p>
       </div>
       <div class="step">
         <h3>确认定时自动同步</h3>
@@ -127,8 +127,8 @@ git push -u origin main</code></pre>
       <thead><tr><th>项目</th><th>静态 GitHub Pages 快照版</th><th>本地完整版</th></tr></thead>
       <tbody>
         <tr><td>行情数据来源</td><td>Actions 运行 CSQAQ 官方 API 后导出 JSON</td><td>本机 Node 服务实时请求官方 API</td></tr>
-        <tr><td>预测参数</td><td>构建时固定（可用仓库 Variable 配置）</td><td>界面可改，保存后立即重算</td></tr>
-        <tr><td>网页同步按钮</td><td>无（只读快照；可到 Actions 手动触发）</td><td>有</td></tr>
+        <tr><td>预测参数</td><td>网页可改；浏览器用已导出的候选池历史本地重算（TopN 最多 50，候选池 200）</td><td>界面可改，Node 服务端重算</td></tr>
+        <tr><td>网页同步按钮</td><td>无（行情由 Actions 定时更新；参数修改无需重新请求 API）</td><td>有</td></tr>
         <tr><td>风险筛选 / 排序 / 对比</td><td>浏览器本地可用</td><td>浏览器本地可用</td></tr>
         <tr><td>CSQAQ Token</td><td>只在仓库 Actions Secret</td><td>只在本机 <code>data/api-config.json</code> 或环境变量</td></tr>
       </tbody>
@@ -142,7 +142,7 @@ git push -u origin main</code></pre>
     <h3>Actions 报 429 / 503 限流</h3>
     <p>CSQAQ 限制单 IP 每秒 1 次；客户端已串行请求并退避重试。不要并发触发多个同步；workflow 已用 concurrency 串行。</p>
     <h3>页面显示“静态数据加载失败”</h3>
-    <p>先看 Actions 是否部署成功；确保 Pages 的 Source 是 GitHub Actions；确认发布产物包含 <code>data/status.json</code>、<code>data/items.json</code> 和 <code>data/details/</code>。首次部署或刚推送后可能需要等十几秒到一分钟。</p>
+    <p>先看 Actions 是否部署成功；确保 Pages 的 Source 是 GitHub Actions；确认发布产物包含 <code>data/status.json</code>、<code>data/items.json</code>、<code>data/pool.json</code>、<code>data/history/</code>、<code>static-worker.js</code>、<code>forecast.mjs</code> 等文件。首次部署或刚推送后可能需要等十几秒到一分钟。</p>
     <h3>数据没有在 15 分钟整更新</h3>
     <p>这是 GitHub Actions 调度机制的正常限制，不是页面错误；看顶部“数据生成于”时间。需要更准时的同步，只能换固定 IP 的服务器/本机计划任务。</p>
     <div class="notice warn"><b>隐私提醒：</b>GitHub Pages 是公开站点，导出的行情与预测 JSON 所有人可见；不要把私密信息、Token 或未公开数据放进静态导出目录。</div>

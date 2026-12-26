@@ -183,7 +183,8 @@ html[data-theme="light"] .brand-mark { background: linear-gradient(145deg, #1c2d
 .static-banner-inner .icon { width: 15px; height: 15px; flex: 0 0 15px; color: var(--accent); }
 .static-banner-inner a { margin-left: auto; color: var(--accent); font-weight: 650; text-decoration: none; white-space: nowrap; }
 .static-banner-inner a:hover { text-decoration: underline; }
-body.static-mode #syncBtn, body.static-mode #settingsBtn { display: none !important; }
+body.static-mode #syncBtn { display: none !important; }
+body.static-mode .auto-sync-row { display: none !important; }
 
 /* ---------- hero ---------- */
 .hero { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.55fr); gap: 36px; align-items: center; padding: 46px 0 26px; }

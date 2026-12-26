@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { staticIndexHtml, buildPayloads, writeStaticSite } from '../src/static-export.mjs';
+import { staticIndexHtml, buildPayloads, writeStaticSite, writeStaticPoolSite } from '../src/static-export.mjs';
 
 test('static index rewrites root-absolute assets and injects the static boot before app.js', () => {
   const html = [
@@ -68,6 +68,30 @@ test('writeStaticSite copies public assets and JSON but never copies SQLite or t
     assert.ok(!fs.existsSync(path.join(outDir, 'data', 'api-config.json')));
     assert.ok(!fs.existsSync(path.join(outDir, 'data', 'csqaq.db')));
     assert.ok(!fs.existsSync(path.join(outDir, 'data', 'csqaq.db-wal')));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('writeStaticPoolSite writes the 200-pool data files and browser engine modules', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'radar-static-pool-'));
+  const outDir = path.join(tmp, 'site');
+  try {
+    const pool = { generatedAt: '2026-12-26T02:30:00.000Z', sortBy: 1, rankedBy: 'steam_buy', items: [{ itemId: 101 }] };
+    const histories = { 101: { steamBuy: { timestamps: [1], values: [10] }, steamSell: { timestamps: [1], values: [11] }, buffSell: { timestamps: [1], values: [7] }, yyypSell: { timestamps: [1], values: [8] } } };
+    const r = writeStaticPoolSite({
+      outDir, status: { app: 'csqaq-radar', static: true }, itemsPayload: { items: [{ itemId: 101 }] },
+      details: { 101: { item: { itemId: 101 } } }, pool, histories,
+    });
+    assert.equal(r.pool, 1);
+    assert.equal(r.histories, 1);
+    for (const f of ['config.mjs', 'forecast.mjs', 'static-core.mjs', 'static-worker.js', 'data/pool.json', 'data/status.json', 'data/items.json', 'data/details/101.json', 'data/history/101.json']) {
+      assert.ok(fs.existsSync(path.join(outDir, f)), `missing ${f}`);
+    }
+    assert.equal(JSON.parse(fs.readFileSync(path.join(outDir, 'data', 'pool.json'), 'utf8')).items[0].itemId, 101);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(outDir, 'data', 'history', '101.json'), 'utf8')).histories.yyypSell.values[0], 8);
+    assert.ok(!fs.existsSync(path.join(outDir, 'data', 'api-config.json')));
+    assert.ok(!fs.existsSync(path.join(outDir, 'data', 'csqaq.db')));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
